@@ -432,7 +432,7 @@ function renderColorRows() {
       <div><label style="margin:0 0 3px">Note</label><input value="${esc(c.notes || "")}" oninput="fabricColorRows[${i}].notes=this.value"></div>
       <div>
         <label style="margin:0 0 3px">Photo (optional)</label>
-        ${c.existingUrl && !c.newFile ? `<div style="display:flex;align-items:center;gap:6px;margin-bottom:4px"><img src="${esc(c.existingUrl)}" style="width:30px;height:30px;object-fit:cover;border-radius:6px"><button type="button" class="btn danger small" style="padding:2px 6px" onclick="fabricColorRows[${i}].existingUrl='';renderColorRows()">×</button></div>` : ""}
+        ${c.existingUrl && !c.newFile ? `<div style="display:flex;align-items:center;gap:6px;margin-bottom:4px"><img src="${esc(c.existingUrl)}" style="width:30px;height:30px;object-fit:cover;border-radius:6px;cursor:zoom-in" onclick="openImageLightbox('${esc(c.existingUrl)}')"><button type="button" class="btn danger small" style="padding:2px 6px" onclick="fabricColorRows[${i}].existingUrl='';renderColorRows()">×</button></div>` : ""}
         <input type="file" accept="image/*" onchange="stageColorImage(${i}, this.files[0])">
       </div>
       <button type="button" class="btn danger small" onclick="removeColorRow(${i})">×</button>
@@ -454,7 +454,7 @@ function renderFabricExistingImages() {
   const n = fabricExistingOrder.length;
   el.innerHTML = fabricExistingOrder.map((u, i) => `
     <div style="position:relative">
-      <img src="${esc(u)}">
+      <img src="${esc(u)}" style="cursor:zoom-in" onclick="openImageLightbox('${esc(u)}')">
       ${i === 0 ? '<span class="badge premium" style="position:absolute;top:4px;left:4px">Main</span>' : ""}
       <button class="btn danger small" style="position:absolute;top:4px;right:4px;padding:2px 7px" onclick="removeFabricImg(${i})">×</button>
       <div style="position:absolute;bottom:4px;left:4px;right:4px;display:flex;gap:4px;justify-content:space-between;background:rgba(4,8,12,.6);border-radius:6px;padding:3px">
@@ -743,7 +743,7 @@ function renderVariantRows() {
       <div><label style="margin:0 0 3px">Size</label><input value="${esc(v.size_text || "")}" placeholder="e.g. 388×200 mm" oninput="padVariantRows[${i}].size_text=this.value"></div>
       <div>
         <label style="margin:0 0 3px">Photo (optional)</label>
-        ${v.existingUrl && !v.newFile ? `<div style="display:flex;align-items:center;gap:6px;margin-bottom:4px"><img src="${esc(v.existingUrl)}" style="width:30px;height:30px;object-fit:cover;border-radius:6px"><button type="button" class="btn danger small" style="padding:2px 6px" onclick="padVariantRows[${i}].existingUrl='';renderVariantRows()">×</button></div>` : ""}
+        ${v.existingUrl && !v.newFile ? `<div style="display:flex;align-items:center;gap:6px;margin-bottom:4px"><img src="${esc(v.existingUrl)}" style="width:30px;height:30px;object-fit:cover;border-radius:6px;cursor:zoom-in" onclick="openImageLightbox('${esc(v.existingUrl)}')"><button type="button" class="btn danger small" style="padding:2px 6px" onclick="padVariantRows[${i}].existingUrl='';renderVariantRows()">×</button></div>` : ""}
         <input type="file" accept="image/*" onchange="stageVariantImage(${i}, this.files[0])">
       </div>
       <button type="button" class="btn danger small" onclick="removeVariantRow(${i})">×</button>
@@ -994,7 +994,7 @@ function renderEyVariantRows() {
       <div><label style="margin:0 0 3px">SRP</label><input type="number" min="0" step="0.01" value="${v.srp_price ?? ""}" oninput="eyVariantRows[${i}].srp_price=this.value"></div>
       <div>
         <label style="margin:0 0 3px">Photo</label>
-        ${v.existingUrl && !v.newFile ? `<div style="display:flex;align-items:center;gap:6px;margin-bottom:4px"><img src="${esc(v.existingUrl)}" style="width:30px;height:30px;object-fit:cover;border-radius:6px"><button type="button" class="btn danger small" style="padding:2px 6px" onclick="eyVariantRows[${i}].existingUrl='';renderEyVariantRows()">×</button></div>` : ""}
+        ${v.existingUrl && !v.newFile ? `<div style="display:flex;align-items:center;gap:6px;margin-bottom:4px"><img src="${esc(v.existingUrl)}" style="width:30px;height:30px;object-fit:cover;border-radius:6px;cursor:zoom-in" onclick="openImageLightbox('${esc(v.existingUrl)}')"><button type="button" class="btn danger small" style="padding:2px 6px" onclick="eyVariantRows[${i}].existingUrl='';renderEyVariantRows()">×</button></div>` : ""}
         <input type="file" accept="image/*" onchange="stageEyVariantImage(${i}, this.files[0])">
       </div>
       <button type="button" class="btn danger small" onclick="removeEyVariantRow(${i})">×</button>
@@ -1772,7 +1772,7 @@ function renderMainImagePreview() {
   if (productMainImageFile) {
     el.innerHTML = `<div class="small">New photo staged: ${esc(productMainImageFile.name)}</div>`;
   } else if (productMainImageExisting && !productMainImageRemoved) {
-    el.innerHTML = `<div style="position:relative;width:120px"><img src="${esc(productMainImageExisting)}" style="width:120px;height:120px;object-fit:cover;border-radius:8px"><button type="button" class="btn danger small" style="position:absolute;top:4px;right:4px;padding:2px 6px" onclick="removeMainImage()">×</button></div>`;
+    el.innerHTML = `<div style="position:relative;width:120px"><img src="${esc(productMainImageExisting)}" style="width:120px;height:120px;object-fit:cover;border-radius:8px;cursor:zoom-in" onclick="openImageLightbox('${esc(productMainImageExisting)}')"><button type="button" class="btn danger small" style="position:absolute;top:4px;right:4px;padding:2px 6px" onclick="removeMainImage()">×</button></div>`;
   } else {
     el.innerHTML = '<div class="small">No photo yet.</div>';
   }
@@ -1890,7 +1890,7 @@ function renderLogoRows() {
       <div><label style="margin:0 0 3px">Notes</label><input value="${esc(l.notes || "")}" oninput="productLogoRows[${i}].notes=this.value"></div>
       <div>
         <label style="margin:0 0 3px">Artwork</label>
-        ${l.existingUrl && !l.newFile ? `<div style="display:flex;align-items:center;gap:6px;margin-bottom:4px"><img src="${esc(l.existingUrl)}" style="width:30px;height:30px;object-fit:cover;border-radius:6px"><button type="button" class="btn danger small" style="padding:2px 6px" onclick="productLogoRows[${i}].existingUrl='';renderLogoRows()">×</button></div>` : ""}
+        ${l.existingUrl && !l.newFile ? `<div style="display:flex;align-items:center;gap:6px;margin-bottom:4px"><img src="${esc(l.existingUrl)}" style="width:30px;height:30px;object-fit:cover;border-radius:6px;cursor:zoom-in" onclick="openImageLightbox('${esc(l.existingUrl)}')"><button type="button" class="btn danger small" style="padding:2px 6px" onclick="productLogoRows[${i}].existingUrl='';renderLogoRows()">×</button></div>` : ""}
         <input type="file" accept="image/*" onchange="stageLogoArt(${i}, this.files[0])">
       </div>
       <button type="button" class="btn danger small" onclick="removeLogoRow(${i})">×</button>
@@ -2085,7 +2085,7 @@ async function openProductDetail(id) {
         }
         const f = fabrics.find(x => x.id === z.fabric_id);
         return `<div class="pfz-item">
-          ${f && f.images[0] ? `<img src="${esc(f.images[0])}">` : '<div style="width:44px;height:44px;background:#0b1219;border-radius:6px"></div>'}
+          ${f && f.images[0] ? `<img src="${esc(f.images[0])}" style="cursor:zoom-in" onclick="openImageLightbox('${esc(f.images[0])}')">` : '<div style="width:44px;height:44px;background:#0b1219;border-radius:6px"></div>'}
           <div class="zn">${esc(z.zone_name)}</div>
           <div style="flex:1"><b>${esc(z.fabric_code_snapshot)}</b> ${f ? "— " + esc(f.name) : ""}${z.color_name_snapshot ? ` · <span class="badge mid">${esc(z.color_name_snapshot)}</span>` : ""}${z.notes ? `<div class="small">${esc(z.notes)}</div>` : ""}</div>
         </div>`;
@@ -2112,7 +2112,7 @@ async function openProductDetail(id) {
     <label style="margin-top:14px">Variants (sub-codes)</label>
     <div class="pfz-list">
       ${variants.length ? variants.map(v => `<div class="pfz-item" style="cursor:pointer" onclick="closeAllModals();openProductDetail('${v.id}')">
-        ${v.main_image_url ? `<img src="${esc(v.main_image_url)}">` : '<div style="width:44px;height:44px;background:#0b1219;border-radius:6px"></div>'}
+        ${v.main_image_url ? `<img src="${esc(v.main_image_url)}" style="cursor:zoom-in" onclick="event.stopPropagation();openImageLightbox('${esc(v.main_image_url)}')">` : '<div style="width:44px;height:44px;background:#0b1219;border-radius:6px"></div>'}
         <div class="zn">${esc(v.code)}</div>
         <div style="flex:1"><b>${esc(v.name || "—")}</b>${v.variant_label ? `<div class="small">${esc(v.variant_label)}</div>` : ""}</div>
       </div>`).join("") : '<div class="small">No variants yet.</div>'}
