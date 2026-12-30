@@ -5,6 +5,7 @@ const BUCKET_FABRICS = "topstone-fabrics";
 const BUCKET_PRODUCTS = "topstone-products";
 const BUCKET_PADS = "topstone-pads";
 const BUCKET_EYEWEAR = "topstone-eyewear";
+const BUCKET_TEMPLATES = "topstone-templates";
 
 const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
@@ -47,6 +48,7 @@ let eyewear = [];        // cache: [{...eyewear model, images:[url,...], variant
 let companyProfile = null;
 let clients = [];
 let products = [];      // [{...product, client_name, zone_count, file_count}]
+let templates = [];     // [{...template}] — factory PSD base patterns, topstone_templates
 
 // ---------- helpers ----------
 function $(sel, root) { return (root || document).querySelector(sel); }
@@ -111,13 +113,14 @@ function closeLightbox() { $("#modal-img-lightbox").classList.remove("show"); }
 $all(".modal-bg").forEach(m => m.addEventListener("click", e => { if (e.target === m) m.classList.remove("show"); }));
 
 // ---------- nav ----------
+function switchView(view) {
+  $all(".nav-item").forEach(i => i.classList.toggle("active", i.dataset.view === view));
+  $all(".view").forEach(v => v.classList.remove("active"));
+  const el = $("#view-" + view);
+  if (el) el.classList.add("active");
+}
 $all(".nav-item").forEach(item => {
-  item.addEventListener("click", () => {
-    $all(".nav-item").forEach(i => i.classList.remove("active"));
-    item.classList.add("active");
-    $all(".view").forEach(v => v.classList.remove("active"));
-    $("#view-" + item.dataset.view).classList.add("active");
-  });
+  item.addEventListener("click", () => switchView(item.dataset.view));
 });
 
 // =====================================================================
@@ -1566,13 +1569,283 @@ async function deleteProductionStage(id, name) {
 }
 
 // =====================================================================
-// PRODUCTS — design templates. A product here is the garment DESIGN:
-// template code + photo, fabric/pad zones (with an optional color pick),
-// logos, accessories/features, and a design-process status. A template
-// can have "sub-code" variants (parent_product_id) that represent a
-// variant of the main template with its own detail/photos. Sizes,
-// quantities, pricing and production status live on ORDERS instead
-// (see below) — that is a separate step once a template is approved.
+// TEMPLATES — factory pattern files (PSD), identified by the factory's own
+// code, with a preview photo. A mother template is the blank base pattern
+// (no logos — it's just the garment cut/pattern as the factory supplies
+// it); sub-templates (parent_template_id) are variations of that base
+// pattern (e.g. a different panel layout), also without logos. A Product
+// (garment design, below) is assigned a template so whoever is designing
+// it can open the linked PSD and add the actual sponsor/logo artwork.
+// =====================================================================
+let templateFormParentId = null;
+let templatePhotoFile = null, templatePhotoExisting = "", templatePhotoRemoved = false;
+let templatePsdFile = null, templatePsdExisting = "", templatePsdFileNameExisting = "", templatePsdRemoved = false;
+
+async function loadTemplates() {
+  const grid = $("#template-grid");
+  if (grid) grid.innerHTML = '<div class="empty">Loading templates…</div>';
+  const { data, error } = await sb.from("topstone_templates").select("*").order("factory_code");
+  if (error) { toast("Error loading templates: " + error.message, true); return; }
+  templates = data || [];
+  renderTemplateTypeSelect();
+  renderTemplates();
+}
+function renderTemplateTypeSelect() {
+  const sel = $("#tp-type");
+  if (sel && sel.options.length <= 1) {
+    sel.innerHTML = '<option value="">All types</option>' + PRODUCT_TYPES.map(t => `<option value="${t.value}">${t.label}</option>`).join("");
+  }
+}
+function templateOptionLabel(t) {
+  return t.factory_code + (t.name ? " — " + t.name : "") + (t.variant_label ? " (" + t.variant_label + ")" : "");
+}
+function renderTemplates() {
+  const q = ($("#tp-search").value || "").toLowerCase();
+  const type = $("#tp-type").value;
+  const grid = $("#template-grid");
+  if (!grid) return;
+  let rows = templates.filter(t => !t.parent_template_id).filter(t => {
+    if (type && t.garment_type !== type) return false;
+    if (q && !(t.factory_code + " " + (t.name || "")).toLowerCase().includes(q)) return false;
+    return true;
+  });
+  if (!rows.length) { grid.innerHTML = '<div class="empty">No templates yet. Add the first one with "+ Add Template".</div>'; return; }
+  const typeLabel = v => (PRODUCT_TYPES.find(x => x.value === v) || {}).label || v || "—";
+  grid.innerHTML = rows.map(t => {
+    const subCount = templates.filter(x => x.parent_template_id === t.id).length;
+    return `
+    <div class="card">
+      <div class="thumb" onclick="${t.photo_url ? `openImageLightbox('${esc(t.photo_url)}')` : `openTemplateDetail('${t.id}')`}">${t.photo_url ? `<img loading="lazy" src="${esc(t.photo_url)}">` : '<div class="noimg">No photo</div>'}</div>
+      <div class="body" onclick="openTemplateDetail('${t.id}')">
+        <div class="code">${esc(t.factory_code)}</div>
+        <div class="name">${esc(t.name || "—")}</div>
+        <div class="row-meta">
+          <span class="badge mid">${esc(typeLabel(t.garment_type))}</span>
+          ${t.psd_url ? '<span class="badge premium">PSD ✓</span>' : '<span class="badge review">No PSD</span>'}
+          ${subCount ? `<span class="badge cat-others">${subCount} sub-template${subCount > 1 ? "s" : ""}</span>` : ""}
+        </div>
+      </div>
+    </div>`;
+  }).join("");
+}
+function openTemplateForm(id, parentId) {
+  const t = id ? templates.find(x => x.id === id) : null;
+  const parent = parentId ? templates.find(x => x.id === parentId) : (t && t.parent_template_id ? templates.find(x => x.id === t.parent_template_id) : null);
+  templateFormParentId = parentId || (t ? t.parent_template_id : null) || null;
+  const isVariant = !!templateFormParentId;
+  templatePhotoFile = null;
+  templatePhotoExisting = t ? (t.photo_url || "") : "";
+  templatePhotoRemoved = false;
+  templatePsdFile = null;
+  templatePsdExisting = t ? (t.psd_url || "") : "";
+  templatePsdFileNameExisting = t ? (t.psd_file_name || "") : "";
+  templatePsdRemoved = false;
+  $("#modal-template-form-body").innerHTML = `
+    <button class="close" onclick="closeAllModals()">×</button>
+    <h2>${t ? (isVariant ? "Edit Sub-template" : "Edit Template") : (isVariant ? "Add Sub-template" : "Add Template")}</h2>
+    ${isVariant ? `<div class="hint" style="margin:0 0 10px">${parent ? `Sub-template of <b>${esc(parent.factory_code)}</b> — ${esc(parent.name || "")}` : "Sub-template of the mother template"}. Base pattern only — no logos here.</div>` : '<div class="hint" style="margin:0 0 10px">This is the blank base pattern as supplied by the factory — do not add logos here; logos go on the Product once a template is assigned.</div>'}
+    <div class="formgrid">
+      <div><label>Factory code *</label><input id="tp-code" value="${t ? esc(t.factory_code) : ""}" placeholder="e.g. TBD011"></div>
+      <div><label>Garment type</label>
+        <select id="tp-garment-type">
+          <option value="">— not specified —</option>
+          ${PRODUCT_TYPES.map(pt => `<option value="${pt.value}" ${(t ? t.garment_type === pt.value : (parent && parent.garment_type === pt.value)) ? "selected" : ""}>${pt.label}</option>`).join("")}
+        </select>
+      </div>
+      <div class="full"><label>Name</label><input id="tp-name" value="${t ? esc(t.name) : ""}" placeholder="e.g. Cycling Bib Shorts"></div>
+      ${isVariant ? `<div class="full"><label>What's different about this sub-template</label><input id="tp-variant-label" value="${t ? esc(t.variant_label) : ""}" placeholder="e.g. Alternate panel layout"></div>` : ""}
+      <div class="full"><label>Description</label><textarea id="tp-desc" rows="2">${t ? esc(t.description) : ""}</textarea></div>
+      <div>
+        <label>Preview photo</label>
+        <div id="tp-photo-preview"></div>
+        <input type="file" accept="image/*" onchange="stageTemplatePhoto(this.files[0])">
+      </div>
+      <div>
+        <label>PSD file</label>
+        <div id="tp-psd-preview"></div>
+        <input type="file" accept=".psd,image/vnd.adobe.photoshop" onchange="stageTemplatePsd(this.files[0])">
+      </div>
+    </div>
+    <div style="margin-top:18px;display:flex;gap:8px">
+      <button class="btn primary" id="tp-save-btn" onclick="saveTemplate('${t ? t.id : ""}')">${isVariant ? "Save Sub-template" : "Save Template"}</button>
+      <button class="btn" onclick="closeAllModals()">Cancel</button>
+    </div>
+  `;
+  closeAllModals();
+  $("#modal-template-form").classList.add("show");
+  renderTemplatePhotoPreview();
+  renderTemplatePsdPreview();
+}
+function renderTemplatePhotoPreview() {
+  const el = $("#tp-photo-preview");
+  if (!el) return;
+  if (templatePhotoFile) {
+    el.innerHTML = `<div class="small">New photo staged: ${esc(templatePhotoFile.name)}</div>`;
+  } else if (templatePhotoExisting && !templatePhotoRemoved) {
+    el.innerHTML = `<div style="position:relative;width:120px"><img src="${esc(templatePhotoExisting)}" style="width:120px;height:120px;object-fit:cover;border-radius:8px;cursor:zoom-in" onclick="openImageLightbox('${esc(templatePhotoExisting)}')"><button type="button" class="btn danger small" style="position:absolute;top:4px;right:4px;padding:2px 6px" onclick="removeTemplatePhoto()">×</button></div>`;
+  } else {
+    el.innerHTML = '<div class="small">No photo yet.</div>';
+  }
+}
+function stageTemplatePhoto(file) {
+  if (!file) return;
+  templatePhotoFile = file;
+  templatePhotoRemoved = false;
+  renderTemplatePhotoPreview();
+}
+function removeTemplatePhoto() {
+  templatePhotoRemoved = true;
+  templatePhotoFile = null;
+  renderTemplatePhotoPreview();
+}
+function renderTemplatePsdPreview() {
+  const el = $("#tp-psd-preview");
+  if (!el) return;
+  if (templatePsdFile) {
+    el.innerHTML = `<div class="small">New PSD staged: ${esc(templatePsdFile.name)}</div>`;
+  } else if (templatePsdExisting && !templatePsdRemoved) {
+    el.innerHTML = `<span class="filepill">🎨 <a href="${esc(templatePsdExisting)}" target="_blank">${esc(templatePsdFileNameExisting || "template.psd")}</a><button onclick="removeTemplatePsd()">×</button></span>`;
+  } else {
+    el.innerHTML = '<div class="small">No PSD uploaded yet.</div>';
+  }
+}
+function stageTemplatePsd(file) {
+  if (!file) return;
+  templatePsdFile = file;
+  templatePsdRemoved = false;
+  renderTemplatePsdPreview();
+}
+function removeTemplatePsd() {
+  templatePsdRemoved = true;
+  templatePsdFile = null;
+  renderTemplatePsdPreview();
+}
+async function saveTemplate(id) {
+  const code = $("#tp-code").value.trim();
+  if (!code) { toast("Factory code is required", true); return; }
+  const btn = $("#tp-save-btn"); btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> Saving…';
+  try {
+    const variantLabelInput = $("#tp-variant-label");
+    const payload = {
+      factory_code: code,
+      garment_type: $("#tp-garment-type").value || "",
+      name: $("#tp-name").value.trim(),
+      description: $("#tp-desc").value.trim(),
+      parent_template_id: templateFormParentId || null,
+      variant_label: variantLabelInput ? variantLabelInput.value.trim() : "",
+    };
+    let templateId = id;
+    if (id) {
+      const { error } = await sb.from("topstone_templates").update(payload).eq("id", id);
+      if (error) throw error;
+    } else {
+      const { data, error } = await sb.from("topstone_templates").insert(payload).select().single();
+      if (error) throw error;
+      templateId = data.id;
+    }
+    // photo
+    if (templatePhotoFile) {
+      const path = `${code}/photo_${Date.now()}_${slugFile(templatePhotoFile.name)}`;
+      const url = await uploadFile(BUCKET_TEMPLATES, path, templatePhotoFile);
+      const { error: imgErr } = await sb.from("topstone_templates").update({ photo_url: url }).eq("id", templateId);
+      if (imgErr) throw imgErr;
+      if (templatePhotoExisting) await removeStorageObject(BUCKET_TEMPLATES, templatePhotoExisting);
+    } else if (templatePhotoRemoved && templatePhotoExisting) {
+      const { error: clrErr } = await sb.from("topstone_templates").update({ photo_url: "" }).eq("id", templateId);
+      if (clrErr) throw clrErr;
+      await removeStorageObject(BUCKET_TEMPLATES, templatePhotoExisting);
+    }
+    // psd
+    if (templatePsdFile) {
+      const path = `${code}/psd_${Date.now()}_${slugFile(templatePsdFile.name)}`;
+      const url = await uploadFile(BUCKET_TEMPLATES, path, templatePsdFile);
+      const { error: psdErr } = await sb.from("topstone_templates").update({ psd_url: url, psd_file_name: templatePsdFile.name }).eq("id", templateId);
+      if (psdErr) throw psdErr;
+      if (templatePsdExisting) await removeStorageObject(BUCKET_TEMPLATES, templatePsdExisting);
+    } else if (templatePsdRemoved && templatePsdExisting) {
+      const { error: clrErr } = await sb.from("topstone_templates").update({ psd_url: "", psd_file_name: "" }).eq("id", templateId);
+      if (clrErr) throw clrErr;
+      await removeStorageObject(BUCKET_TEMPLATES, templatePsdExisting);
+    }
+    toast(`${templateFormParentId ? "Sub-template" : "Template"} ${code} saved ✓`);
+    closeAllModals();
+    await loadTemplates();
+    await loadProducts(); // refresh template pickers/labels shown on products
+  } catch (e) {
+    toast("Error: " + e.message, true);
+  } finally {
+    btn.disabled = false; btn.textContent = "Save Template";
+  }
+}
+function openTemplateDetail(id) {
+  const t = templates.find(x => x.id === id);
+  if (!t) return;
+  const typeLabel = (PRODUCT_TYPES.find(x => x.value === t.garment_type) || {}).label || t.garment_type || "—";
+  const subTemplates = templates.filter(x => x.parent_template_id === id);
+  const parent = t.parent_template_id ? templates.find(x => x.id === t.parent_template_id) : null;
+  const usedBy = products.filter(p => p.template_id === id);
+  $("#modal-template-detail-body").innerHTML = `
+    <button class="close" onclick="closeAllModals()">×</button>
+    <h2>${esc(t.factory_code)} <span style="color:var(--muted);font-weight:400">— ${esc(t.name || typeLabel)}</span></h2>
+    <div class="row-meta">
+      <span class="badge mid">${esc(typeLabel)}</span>
+      ${parent ? `<span class="badge cat-others">Sub-template of ${esc(parent.factory_code)}</span>` : ""}
+    </div>
+    ${t.variant_label ? `<p class="small"><b>Difference from mother template:</b> ${esc(t.variant_label)}</p>` : ""}
+    ${t.description ? `<p class="small">${esc(t.description)}</p>` : ""}
+    ${t.photo_url ? `<div class="gallery"><img src="${esc(t.photo_url)}" onclick="openImageLightbox('${esc(t.photo_url)}')"></div>` : ""}
+    <label>PSD file</label>
+    <div>${t.psd_url ? `<span class="filepill">🎨 <a href="${esc(t.psd_url)}" target="_blank">${esc(t.psd_file_name || "template.psd")}</a></span>` : '<div class="small">No PSD uploaded yet.</div>'}</div>
+    ${usedBy.length ? `<div class="small" style="margin-top:10px">Used by ${usedBy.length} product${usedBy.length > 1 ? "s" : ""}: ${usedBy.map(p => esc(p.code)).join(", ")}</div>` : ""}
+    ${!t.parent_template_id ? `
+    <label style="margin-top:14px">Sub-templates</label>
+    <div class="pfz-list">
+      ${subTemplates.length ? subTemplates.map(s => `<div class="pfz-item" style="cursor:pointer" onclick="closeAllModals();openTemplateDetail('${s.id}')">
+        ${s.photo_url ? `<img src="${esc(s.photo_url)}">` : '<div style="width:44px;height:44px;background:#0b1219;border-radius:6px"></div>'}
+        <div class="zn">${esc(s.factory_code)}</div>
+        <div style="flex:1"><b>${esc(s.name || "—")}</b>${s.variant_label ? `<div class="small">${esc(s.variant_label)}</div>` : ""}</div>
+      </div>`).join("") : '<div class="small">No sub-templates yet.</div>'}
+    </div>
+    <button class="btn small" onclick="closeAllModals();openTemplateForm(null, '${t.id}')">+ Add Sub-template</button>
+    ` : ""}
+    <div style="display:flex;gap:8px;margin-top:16px">
+      <button class="btn primary" onclick="closeAllModals();openTemplateForm('${t.id}')">Edit</button>
+      <button class="btn danger" onclick="deleteTemplate('${t.id}')">Delete</button>
+    </div>`;
+  closeAllModals();
+  $("#modal-template-detail").classList.add("show");
+}
+async function deleteTemplate(id) {
+  const t = templates.find(x => x.id === id);
+  if (!t) return;
+  const subTemplates = templates.filter(x => x.parent_template_id === id);
+  const confirmMsg = subTemplates.length
+    ? `Delete template ${t.factory_code} and its ${subTemplates.length} sub-template(s)? Products using it will be left without a template.`
+    : `Delete template ${t.factory_code}? Products using it will be left without a template.`;
+  if (!confirm(confirmMsg)) return;
+  const allIds = [id, ...subTemplates.map(s => s.id)];
+  for (const tid of allIds) {
+    const tt = templates.find(x => x.id === tid);
+    if (tt && tt.photo_url) await removeStorageObject(BUCKET_TEMPLATES, tt.photo_url);
+    if (tt && tt.psd_url) await removeStorageObject(BUCKET_TEMPLATES, tt.psd_url);
+  }
+  const { error } = await sb.from("topstone_templates").delete().eq("id", id);
+  if (error) { toast("Error: " + error.message, true); return; }
+  toast("Template deleted");
+  closeAllModals();
+  await loadTemplates();
+  await loadProducts();
+}
+
+// =====================================================================
+// PRODUCTS — garment designs. A product here is the garment DESIGN:
+// optional factory Template (PSD pattern) assignment, fabric/pad zones
+// (with an optional color pick), logos, accessories/features, and a
+// design-process status. A design can have "sub-code" variants
+// (parent_product_id) that represent a variant of the main design with
+// its own detail/photos. Sizes, quantities, pricing and production
+// status live on ORDERS instead (see below) — that is a separate step
+// once a design is approved.
 // =====================================================================
 async function loadProducts() {
   $("#product-rows").innerHTML = '<tr><td colspan="9" class="empty">Loading products…</td></tr>';
@@ -1713,6 +1986,12 @@ function openProductForm(id, parentId, duplicateSourceId) {
         <select id="pf-stage">
           <option value="">— none —</option>
           ${designStages.map(s => `<option value="${s.id}" ${(p ? p.design_stage_id === s.id : (dupSource && dupSource.design_stage_id === s.id)) ? "selected" : ""}>${esc(s.name)}</option>`).join("")}
+        </select>
+      </div>
+      <div class="full"><label>Template (factory PSD pattern) <a href="#" onclick="closeAllModals();switchView('plantillas');return false" style="font-weight:400;font-size:11px;margin-left:8px">⚙ Manage templates</a></label>
+        <select id="pf-template">
+          <option value="">— no template assigned —</option>
+          ${templates.map(tp => `<option value="${tp.id}" ${prefill?.template_id === tp.id ? "selected" : ""}>${tp.parent_template_id ? "— " : ""}${esc(templateOptionLabel(tp))}</option>`).join("")}
         </select>
       </div>
       <div>
@@ -1988,6 +2267,7 @@ async function saveProduct(id) {
       product_type: type,
       client_id: $("#pf-client").value || null,
       gender: $("#pf-gender").value || null,
+      template_id: $("#pf-template").value || null,
       name: $("#pf-name").value.trim(),
       description: $("#pf-desc").value.trim(),
       design_stage_id: stageVal || null,
@@ -2106,6 +2386,17 @@ async function openProductDetail(id) {
       ${p.stage_name ? `<span class="badge ${p.stage_is_final ? "premium" : "mid"}">${esc(p.stage_name)}</span>` : ""}
       ${parent ? `<span class="badge cat-others">Variant of ${esc(parent.code)}</span>` : ""}
     </div>
+    <label style="margin-top:10px">Template (factory PSD pattern)</label>
+    ${(() => {
+      const tpl = p.template_id ? templates.find(x => x.id === p.template_id) : null;
+      if (!tpl) return '<div class="small">No template assigned — edit this product to link one.</div>';
+      return `<div class="pfz-item" style="cursor:pointer" onclick="closeAllModals();openTemplateDetail('${tpl.id}')">
+        ${tpl.photo_url ? `<img src="${esc(tpl.photo_url)}">` : '<div style="width:44px;height:44px;background:#0b1219;border-radius:6px"></div>'}
+        <div class="zn">${esc(tpl.factory_code)}</div>
+        <div style="flex:1"><b>${esc(tpl.name || "—")}</b></div>
+        ${tpl.psd_url ? '<span class="badge premium">PSD ✓</span>' : '<span class="badge review">No PSD</span>'}
+      </div>`;
+    })()}
     ${p.variant_label ? `<p class="small"><b>Difference from parent:</b> ${esc(p.variant_label)}</p>` : ""}
     ${p.description ? `<p class="small">${esc(p.description)}</p>` : ""}
     ${p.main_image_url ? `<div class="gallery"><img src="${esc(p.main_image_url)}" onclick="openImageLightbox('${esc(p.main_image_url)}')"></div>` : ""}
@@ -2477,6 +2768,7 @@ async function deleteOrder(id) {
   await loadCompanyProfile();
   await loadClients();
   await loadFabrics();
+  await loadTemplates();
   await loadProducts();
   await loadOrders();
 })();

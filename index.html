@@ -125,6 +125,7 @@ footer.note{color:var(--muted);font-size:11px;margin-top:20px}
     <div class="nav-item active" data-view="telas">🧵 Fabrics</div>
     <div class="nav-item" data-view="pads">🍩 Pads</div>
     <div class="nav-item" data-view="anteojos">👓 Eyewear</div>
+    <div class="nav-item" data-view="plantillas">📐 Templates</div>
     <div class="nav-item" data-view="productos">🧩 Products</div>
     <div class="nav-item" data-view="ordenes">💼 Orders</div>
     <div class="nav-item" data-view="clientes">👤 Clients</div>
@@ -200,12 +201,29 @@ footer.note{color:var(--muted);font-size:11px;margin-top:20px}
       <div class="grid" id="ey-grid"><div class="empty">Loading eyewear…</div></div>
     </div>
 
-    <!-- ================= PRODUCTS (design templates) ================= -->
+    <!-- ================= TEMPLATES (factory PSD base patterns) ================= -->
+    <div class="view" id="view-plantillas">
+      <div class="pagehead">
+        <div>
+          <h1>Templates</h1>
+          <p>Factory pattern files (PSD) with their factory code and a preview photo. A mother template is the blank base (no logos) — create sub-templates off it for pattern variations. Products are assigned a template so the designer can grab the PSD and add the design.</p>
+        </div>
+        <button class="btn primary" onclick="openTemplateForm()">+ Add Template</button>
+      </div>
+      <div class="toolbar" style="grid-template-columns:1fr auto auto">
+        <input id="tp-search" placeholder="Search factory code, name…" oninput="renderTemplates()">
+        <select id="tp-type" onchange="renderTemplates()"><option value="">All types</option></select>
+        <button class="btn small" onclick="loadTemplates()">↻</button>
+      </div>
+      <div class="grid" id="template-grid"><div class="empty">Loading templates…</div></div>
+    </div>
+
+    <!-- ================= PRODUCTS (garment designs) ================= -->
     <div class="view" id="view-productos">
       <div class="pagehead">
         <div>
-          <h1>Products — Design Templates</h1>
-          <p>Design jerseys, bibs, socks, gloves, vests, jackets, caps, run shorts, run shirts and speedsuits: template, fabric/pad zones with color, logos, accessories and a design-stage status. Sizes, pricing and production live on Orders once a template is approved.</p>
+          <h1>Products — Garment Designs</h1>
+          <p>Design jerseys, bibs, socks, gloves, vests, jackets, caps, run shorts, run shirts and speedsuits: fabric/pad zones with color, logos, accessories and a design-stage status. Link a factory Template for the PSD pattern. Sizes, pricing and production live on Orders once a design is approved.</p>
         </div>
         <button class="btn primary" onclick="openProductForm()">+ Create Product</button>
       </div>
@@ -272,6 +290,8 @@ footer.note{color:var(--muted);font-size:11px;margin-top:20px}
 <!-- ============ MODALS ============ -->
 <div class="modal-bg" id="modal-fabric-detail"><div class="modal" id="modal-fabric-detail-body"></div></div>
 <div class="modal-bg" id="modal-fabric-form"><div class="modal" id="modal-fabric-form-body"></div></div>
+<div class="modal-bg" id="modal-template-form"><div class="modal" id="modal-template-form-body" style="max-width:720px"></div></div>
+<div class="modal-bg" id="modal-template-detail"><div class="modal" id="modal-template-detail-body" style="max-width:720px"></div></div>
 <div class="modal-bg" id="modal-product-form"><div class="modal" id="modal-product-form-body" style="max-width:1080px"></div></div>
 <div class="modal-bg" id="modal-product-detail"><div class="modal" id="modal-product-detail-body" style="max-width:900px"></div></div>
 <div class="modal-bg" id="modal-client-form"><div class="modal" id="modal-client-form-body" style="max-width:520px"></div></div>
@@ -292,6 +312,6 @@ footer.note{color:var(--muted);font-size:11px;margin-top:20px}
 </div>
 
 <!-- cache-busting: bump ?v= on every future app.js change so browsers/CDN never serve a stale copy -->
-<script src="app.js?v=19"></script>
+<script src="app.js?v=20"></script>
 </body>
 </html>
