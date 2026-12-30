@@ -1575,7 +1575,7 @@ async function deleteProductionStage(id, name) {
 // (see below) — that is a separate step once a template is approved.
 // =====================================================================
 async function loadProducts() {
-  $("#product-rows").innerHTML = '<tr><td colspan="8" class="empty">Loading products…</td></tr>';
+  $("#product-rows").innerHTML = '<tr><td colspan="9" class="empty">Loading products…</td></tr>';
   const { data, error } = await sb.from("topstone_products").select("*").order("created_at", { ascending: false });
   if (error) { toast("Error loading products: " + error.message, true); return; }
   const { data: zones } = await sb.from("topstone_product_fabric_zones").select("product_id");
@@ -1629,7 +1629,7 @@ function renderProducts() {
     return true;
   });
   const body = $("#product-rows");
-  if (!rows.length) { body.innerHTML = '<tr><td colspan="8" class="empty">No products yet. Create the first one with "+ Create Product".</td></tr>'; return; }
+  if (!rows.length) { body.innerHTML = '<tr><td colspan="9" class="empty">No products yet. Create the first one with "+ Create Product".</td></tr>'; return; }
   const typeLabel = v => (PRODUCT_TYPES.find(t => t.value === v) || {}).label || v;
   body.innerHTML = rows.map(p => {
     const variantCount = products.filter(x => x.parent_product_id === p.id).length;
@@ -1638,12 +1638,14 @@ function renderProducts() {
       <td><b style="color:var(--accent2)">${esc(p.code)}</b></td>
       <td>${esc(p.name || "—")}</td>
       <td><span class="badge mid">${esc(typeLabel(p.product_type))}</span></td>
+      <td>${p.gender ? esc(p.gender) : '<span class="small">—</span>'}</td>
       <td>${esc(p.client_name || "—")}</td>
       <td>${p.stage_name ? `<span class="badge ${p.stage_is_final ? "premium" : "mid"}">${esc(p.stage_name)}</span>` : '<span class="small">—</span>'}</td>
       <td>${variantCount || "—"}</td>
       <td class="small">${fmtDate(p.created_at)}</td>
       <td onclick="event.stopPropagation()">
         <button class="btn small" onclick="openProductForm('${p.id}')">Edit</button>
+        <button class="btn small" onclick="openProductForm(null,null,'${p.id}')">⧉ Duplicate</button>
         <button class="btn danger small" onclick="deleteProduct('${p.id}')">Delete</button>
       </td>
     </tr>`;
@@ -1660,9 +1662,14 @@ let productMainImageExisting = "";
 let productMainImageRemoved = false;
 let productFormParentId = null;
 
-function openProductForm(id, parentId) {
+function openProductForm(id, parentId, duplicateSourceId) {
   const p = id ? products.find(x => x.id === id) : null;
   const parent = parentId ? products.find(x => x.id === parentId) : (p && p.parent_product_id ? products.find(x => x.id === p.parent_product_id) : null);
+  const dupSource = duplicateSourceId ? products.find(x => x.id === duplicateSourceId) : null;
+  // prefill: editing uses its own data (p); creating a new variant or a duplicate
+  // pre-fills from the parent/original so the user only has to tweak what's different
+  // (e.g. "already made the black bib, now want a blue one") instead of starting blank.
+  const prefill = p || parent || dupSource;
   productFormParentId = parentId || (p ? p.parent_product_id : null) || null;
   productZoneRows = [];
   productLogoRows = [];
@@ -1670,35 +1677,42 @@ function openProductForm(id, parentId) {
   productNewFiles = [];
   productFiles = [];
   productMainImageFile = null;
-  productMainImageExisting = p ? (p.main_image_url || "") : "";
+  productMainImageExisting = p ? (p.main_image_url || "") : (prefill ? (prefill.main_image_url || "") : "");
   productMainImageRemoved = false;
   const isVariant = !!productFormParentId;
   $("#modal-product-form-body").innerHTML = `
     <button class="close" onclick="closeAllModals()">×</button>
-    <h2>${p ? (isVariant ? "Edit Variant" : "Edit Template") : (isVariant ? "Add Variant" : "Create Product")}</h2>
-    ${isVariant ? `<div class="hint" style="margin:0 0 10px">${parent ? `Variant (sub-code) of <b>${esc(parent.code)}</b> — ${esc(parent.name || "")}` : "Variant (sub-code) of the parent template"}</div>` : ""}
+    <h2>${p ? (isVariant ? "Edit Variant" : "Edit Template") : (isVariant ? "Add Variant" : (dupSource ? "Duplicate Product" : "Create Product"))}</h2>
+    ${isVariant ? `<div class="hint" style="margin:0 0 10px">${parent ? `Variant (sub-code) of <b>${esc(parent.code)}</b> — ${esc(parent.name || "")}. Pre-filled from the parent — just change what's different.` : "Variant (sub-code) of the parent template"}</div>` : ""}
+    ${dupSource ? `<div class="hint" style="margin:0 0 10px">Duplicating <b>${esc(dupSource.code)}</b> — ${esc(dupSource.name || "")} as a brand-new product. Pre-filled with the same zones/logos/features — just change what's different (e.g. the color) and save.</div>` : ""}
     <div class="formgrid">
       <div><label>Garment type *</label>
         <select id="pf-type" ${p ? "disabled" : ""}>
-          ${PRODUCT_TYPES.map(t => `<option value="${t.value}" ${(p ? p.product_type === t.value : (parent && parent.product_type === t.value)) ? "selected" : ""}>${t.label}</option>`).join("")}
+          ${PRODUCT_TYPES.map(t => `<option value="${t.value}" ${(prefill ? prefill.product_type === t.value : false) ? "selected" : ""}>${t.label}</option>`).join("")}
         </select>
       </div>
       <div><label>Client</label>
         <div style="display:flex;gap:6px">
           <select id="pf-client" style="flex:1">
             <option value="">— no client —</option>
-            ${clients.map(c => `<option value="${c.id}" ${(p ? p.client_id === c.id : (parent && parent.client_id === c.id)) ? "selected" : ""}>${esc(c.name)}</option>`).join("")}
+            ${clients.map(c => `<option value="${c.id}" ${(prefill ? prefill.client_id === c.id : false) ? "selected" : ""}>${esc(c.name)}</option>`).join("")}
           </select>
           <button type="button" class="btn small" onclick="quickAddClient()">+ Client</button>
         </div>
       </div>
-      <div class="full"><label>${isVariant ? "Variant name" : "Product name"}</label><input id="pf-name" value="${p ? esc(p.name) : ""}" placeholder="e.g. Team XYZ Jersey 2026"></div>
+      <div><label>Gender</label>
+        <select id="pf-gender">
+          <option value="">— not specified —</option>
+          ${GENDER_OPTIONS.map(g => `<option value="${esc(g)}" ${prefill?.gender === g ? "selected" : ""}>${esc(g)}</option>`).join("")}
+        </select>
+      </div>
+      <div class="full"><label>${isVariant ? "Variant name" : "Product name"}</label><input id="pf-name" value="${p ? esc(p.name) : (dupSource ? esc((dupSource.name || "") + " (copy)") : "")}" placeholder="e.g. Team XYZ Jersey 2026"></div>
       ${isVariant ? `<div class="full"><label>What's different about this variant</label><input id="pf-variant-label" value="${p ? esc(p.variant_label) : ""}" placeholder="e.g. Alternate colorway, mesh back panel"></div>` : ""}
-      <div class="full"><label>Description</label><textarea id="pf-desc" rows="3">${p ? esc(p.description) : ""}</textarea></div>
+      <div class="full"><label>Description</label><textarea id="pf-desc" rows="3">${p ? esc(p.description) : (dupSource ? esc(dupSource.description || "") : "")}</textarea></div>
       <div><label>Design stage <a href="#" onclick="openDesignStageManager();return false" style="font-weight:400;font-size:11px;margin-left:8px">⚙ Manage stages</a></label>
         <select id="pf-stage">
           <option value="">— none —</option>
-          ${designStages.map(s => `<option value="${s.id}" ${p?.design_stage_id === s.id ? "selected" : ""}>${esc(s.name)}</option>`).join("")}
+          ${designStages.map(s => `<option value="${s.id}" ${(p ? p.design_stage_id === s.id : (dupSource && dupSource.design_stage_id === s.id)) ? "selected" : ""}>${esc(s.name)}</option>`).join("")}
         </select>
       </div>
       <div>
@@ -1729,7 +1743,7 @@ function openProductForm(id, parentId) {
     <div id="pf-files-staged"></div>
 
     <div style="margin-top:18px;display:flex;gap:8px">
-      <button class="btn primary" id="pf-save-btn" onclick="saveProduct('${p ? p.id : ""}')">${isVariant ? "Save Variant" : "Save Product"}</button>
+      <button class="btn primary" id="pf-save-btn" onclick="saveProduct('${p ? p.id : ""}')">${isVariant ? "Save Variant" : (dupSource ? "Save Duplicate" : "Save Product")}</button>
       <button class="btn" onclick="closeAllModals()">Cancel</button>
     </div>
     ${p ? `<div class="hint" style="margin-top:10px">Code: <b>${esc(p.code)}</b></div>` : `<div class="hint" style="margin-top:10px">The code is generated automatically on save.</div>`}
@@ -1738,9 +1752,12 @@ function openProductForm(id, parentId) {
   $("#modal-product-form").classList.add("show");
   renderMainImagePreview();
 
-  if (id) {
+  // editing an existing product/variant uses its own id; creating a brand-new variant or
+  // a duplicate pre-fills zones/logos/features from the source (parent or duplicated product)
+  const prefillSourceId = id || duplicateSourceId || parentId;
+  if (prefillSourceId) {
     (async () => {
-      const { data: zdata } = await sb.from("topstone_product_fabric_zones").select("*").eq("product_id", id).order("sort_order");
+      const { data: zdata } = await sb.from("topstone_product_fabric_zones").select("*").eq("product_id", prefillSourceId).order("sort_order");
       productZoneRows = (zdata || []).map(z => ({
         item_type: z.item_type || "fabric",
         fabric_id: z.fabric_id, pad_id: z.pad_id,
@@ -1748,19 +1765,22 @@ function openProductForm(id, parentId) {
         zone_name: z.zone_name, notes: z.notes || "",
         color_id: z.color_id || null, color_name_snapshot: z.color_name_snapshot || "",
       }));
-      const { data: ldata } = await sb.from("topstone_product_logos").select("*").eq("product_id", id).order("sort_order");
+      const { data: ldata } = await sb.from("topstone_product_logos").select("*").eq("product_id", prefillSourceId).order("sort_order");
       productLogoRows = (ldata || []).map(l => ({
         location: l.location || "", size_text: l.size_text || "", notes: l.notes || "",
         existingUrl: l.artwork_url || "", newFile: null,
       }));
-      const { data: fedata } = await sb.from("topstone_product_features").select("*").eq("product_id", id).order("sort_order");
+      const { data: fedata } = await sb.from("topstone_product_features").select("*").eq("product_id", prefillSourceId).order("sort_order");
       productFeatureRows = (fedata || []).map(f => ({ name: f.name || "", location: f.location || "", notes: f.notes || "" }));
-      const { data: fdata } = await sb.from("topstone_product_files").select("*").eq("product_id", id);
-      productFiles = fdata || [];
+      if (id) {
+        // only a true edit also carries over generic file attachments (PDFs, etc.)
+        const { data: fdata } = await sb.from("topstone_product_files").select("*").eq("product_id", id);
+        productFiles = fdata || [];
+        renderExistingFiles();
+      }
       renderZoneRows();
       renderLogoRows();
       renderFeatureRows();
-      renderExistingFiles();
     })();
   } else {
     addZoneRow();
@@ -1832,8 +1852,17 @@ function renderZoneRows() {
       <div><label style="margin:0 0 3px">Color</label>
         <select onchange="setZoneColor(${i}, this.value)" ${isPad || !colors.length ? "disabled" : ""}>
           <option value="">${isPad ? "— n/a —" : (colors.length ? "— any / not specified —" : "— no colors defined —")}</option>
-          ${colors.map(c => `<option value="${c.id}" ${z.color_id === c.id ? "selected" : ""}>${esc(c.color_name)}</option>`).join("")}
+          ${colors.map(c => `<option value="${c.id}" ${z.color_id === c.id ? "selected" : ""}>${esc(c.color_name)}${c.notes ? " — " + esc(c.notes) : ""}</option>`).join("")}
         </select>
+        ${(() => {
+          const sel = !isPad ? colors.find(c => c.id === z.color_id) : null;
+          if (!sel) return "";
+          return `<div style="display:flex;align-items:center;gap:6px;margin-top:4px">
+            ${sel.image_url ? `<img src="${esc(sel.image_url)}" style="width:22px;height:22px;object-fit:cover;border-radius:4px;cursor:zoom-in" onclick="openImageLightbox('${esc(sel.image_url)}')">`
+              : (sel.color_hex ? `<span class="swatch" style="width:16px;height:16px;border-radius:4px;background:${esc(sel.color_hex)}"></span>` : "")}
+            <span class="small">${esc(sel.color_name)}${sel.notes ? " — " + esc(sel.notes) : ""}</span>
+          </div>`;
+        })()}
       </div>
       <div><label style="margin:0 0 3px">Zone / use</label><input value="${esc(z.zone_name || "")}" placeholder="e.g. Sleeves" oninput="productZoneRows[${i}].zone_name=this.value"></div>
       <div><label style="margin:0 0 3px">Notes</label><input value="${esc(z.notes || "")}" oninput="productZoneRows[${i}].notes=this.value"></div>
@@ -1861,6 +1890,7 @@ function setZoneColor(i, colorId) {
   const c = fab ? (fab.colors || []).find(x => x.id === colorId) : null;
   z.color_id = c ? c.id : null;
   z.color_name_snapshot = c ? c.color_name : "";
+  renderZoneRows();
 }
 function itemAutocomplete(input, i) {
   const q = input.value.toLowerCase();
@@ -1957,6 +1987,7 @@ async function saveProduct(id) {
     const payload = {
       product_type: type,
       client_id: $("#pf-client").value || null,
+      gender: $("#pf-gender").value || null,
       name: $("#pf-name").value.trim(),
       description: $("#pf-desc").value.trim(),
       design_stage_id: stageVal || null,
@@ -1988,6 +2019,11 @@ async function saveProduct(id) {
       const { error: clrErr } = await sb.from("topstone_products").update({ main_image_url: "" }).eq("id", productId);
       if (clrErr) throw clrErr;
       await removeStorageObject(BUCKET_PRODUCTS, productMainImageExisting);
+    } else if (!id && productMainImageExisting) {
+      // new product (variant/duplicate) pre-filled with the source's photo and not
+      // changed/removed — just point the new row at the same image, no re-upload needed
+      const { error: reuseErr } = await sb.from("topstone_products").update({ main_image_url: productMainImageExisting }).eq("id", productId);
+      if (reuseErr) throw reuseErr;
     }
 
     // zones: clear + reinsert (simple + reliable)
@@ -2065,6 +2101,7 @@ async function openProductDetail(id) {
     <h2>${esc(p.code)} <span style="color:var(--muted);font-weight:400">— ${esc(p.name || typeLabel)}</span></h2>
     <div class="row-meta">
       <span class="badge mid">${esc(typeLabel)}</span>
+      ${p.gender ? `<span class="badge cat-bottoms">${esc(p.gender)}</span>` : ""}
       ${p.client_name ? `<span class="badge cat-tops">${esc(p.client_name)}</span>` : ""}
       ${p.stage_name ? `<span class="badge ${p.stage_is_final ? "premium" : "mid"}">${esc(p.stage_name)}</span>` : ""}
       ${parent ? `<span class="badge cat-others">Variant of ${esc(parent.code)}</span>` : ""}
@@ -2121,6 +2158,7 @@ async function openProductDetail(id) {
     ` : ""}
     <div style="display:flex;gap:8px;margin-top:16px">
       <button class="btn primary" onclick="closeAllModals();openProductForm('${p.id}')">Edit</button>
+      <button class="btn" onclick="closeAllModals();openProductForm(null,null,'${p.id}')">⧉ Duplicate as new product</button>
       <button class="btn danger" onclick="deleteProduct('${p.id}')">Delete</button>
     </div>`;
   closeAllModals();
