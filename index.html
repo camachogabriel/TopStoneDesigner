@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="es">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -121,128 +121,128 @@ footer.note{color:var(--muted);font-size:11px;margin-top:20px}
   <div class="sidebar">
     <div class="brand">Top<span>Stone</span></div>
     <div class="brand-sub">Fabric Selector</div>
-    <div class="nav-item active" data-view="telas">🧵 Telas</div>
+    <div class="nav-item active" data-view="telas">🧵 Fabrics</div>
     <div class="nav-item" data-view="pads">🍩 Pads</div>
-    <div class="nav-item" data-view="anteojos">👓 Anteojos</div>
-    <div class="nav-item" data-view="productos">🧩 Productos</div>
-    <div class="nav-item" data-view="clientes">👤 Clientes</div>
+    <div class="nav-item" data-view="anteojos">👓 Eyewear</div>
+    <div class="nav-item" data-view="productos">🧩 Products</div>
+    <div class="nav-item" data-view="clientes">👤 Clients</div>
   </div>
   <div class="main">
 
-    <!-- ================= TELAS ================= -->
+    <!-- ================= FABRICS ================= -->
     <div class="view active" id="view-telas">
       <div class="pagehead">
         <div>
-          <h1>Catálogo de telas</h1>
-          <p>Listado maestro de telas para jerseys, licras y otros. Extraído del catálogo de Tarstone y editable desde aquí.</p>
+          <h1>Fabric Catalog</h1>
+          <p>Master list of fabrics for jerseys, tights and other garments. Extracted from the Tarstone catalog and editable here.</p>
         </div>
         <div style="display:flex;gap:8px">
-          <button class="btn small" onclick="openFuncManager()">🏷️ Características</button>
-          <button class="btn primary" onclick="openFabricForm()">+ Agregar tela</button>
+          <button class="btn small" onclick="openFuncManager()">🏷️ Features</button>
+          <button class="btn primary" onclick="openFabricForm()">+ Add Fabric</button>
         </div>
       </div>
       <div class="stats" id="fabric-stats"></div>
       <div class="toolbar">
-        <input id="f-search" placeholder="Buscar código, nombre, composición…" oninput="renderFabrics()">
-        <select id="f-cat" onchange="renderFabrics()"><option value="">Toda categoría</option><option value="tops">Tops</option><option value="bottoms">Bottoms</option><option value="others">Others</option></select>
-        <select id="f-grade" onchange="renderFabrics()"><option value="">Toda gama</option><option value="Premium">Premium</option><option value="Mid-range">Mid-range</option><option value="Basic">Basic</option><option value="No indicada">No indicada</option></select>
-        <select id="f-func" onchange="renderFabrics()"><option value="">Toda característica</option></select>
-        <select id="f-review" onchange="renderFabrics()"><option value="">Todas</option><option value="1">Por revisar</option><option value="0">Verificadas</option></select>
-        <select id="f-sort" onchange="renderFabrics()"><option value="code">Ordenar: código</option><option value="compression">Ordenar: compresión</option><option value="recent">Ordenar: recientes</option></select>
+        <input id="f-search" placeholder="Search code, name, composition…" oninput="renderFabrics()">
+        <select id="f-cat" onchange="renderFabrics()"><option value="">All categories</option><option value="tops">Tops</option><option value="bottoms">Bottoms</option><option value="others">Others</option></select>
+        <select id="f-grade" onchange="renderFabrics()"><option value="">All grades</option><option value="Premium">Premium</option><option value="Mid-range">Mid-range</option><option value="Basic">Basic</option><option value="Not specified">Not specified</option></select>
+        <select id="f-func" onchange="renderFabrics()"><option value="">All features</option></select>
+        <select id="f-review" onchange="renderFabrics()"><option value="">All</option><option value="1">To review</option><option value="0">Verified</option></select>
+        <select id="f-sort" onchange="renderFabrics()"><option value="code">Sort: code</option><option value="compression">Sort: compression</option><option value="recent">Sort: recent</option></select>
         <button class="btn small" onclick="loadFabrics()">↻</button>
       </div>
-      <div class="grid" id="fabric-grid"><div class="empty">Cargando telas…</div></div>
+      <div class="grid" id="fabric-grid"><div class="empty">Loading fabrics…</div></div>
     </div>
 
     <!-- ================= PADS ================= -->
     <div class="view" id="view-pads">
       <div class="pagehead">
         <div>
-          <h1>Catálogo de pads / badanas</h1>
-          <p>Pads disponibles para usar en bibs, speedsuits y otras prendas — se asignan por zona igual que las telas, no son un producto en sí.</p>
+          <h1>Pad / Chamois Catalog</h1>
+          <p>Pads available for use in bibs, speedsuits and other garments — assigned per zone just like fabrics; they are not a product on their own.</p>
         </div>
-        <button class="btn primary" onclick="openPadForm()">+ Agregar pad</button>
+        <button class="btn primary" onclick="openPadForm()">+ Add Pad</button>
       </div>
       <div class="toolbar" style="grid-template-columns:1fr auto auto">
-        <input id="pd-search" placeholder="Buscar código, nombre, marca…" oninput="renderPads()">
+        <input id="pd-search" placeholder="Search code, name, brand…" oninput="renderPads()">
         <select id="pd-origin" onchange="renderPads()">
-          <option value="">Todo origen</option>
-          <option value="Doméstico">Doméstico</option>
-          <option value="Italiano">Italiano</option>
+          <option value="">All origins</option>
+          <option value="Domestic">Domestic</option>
+          <option value="Italian">Italian</option>
         </select>
         <button class="btn small" onclick="loadPads()">↻</button>
       </div>
-      <div class="grid" id="pad-grid"><div class="empty">Cargando pads…</div></div>
+      <div class="grid" id="pad-grid"><div class="empty">Loading pads…</div></div>
     </div>
 
-    <!-- ================= ANTEOJOS ================= -->
+    <!-- ================= EYEWEAR ================= -->
     <div class="view" id="view-anteojos">
       <div class="pagehead">
         <div>
-          <h1>Catálogo de anteojos</h1>
-          <p>Uso interno para armar pedidos al proveedor — cada modelo agrupa sus variantes de color/lente, con su precio costo y SRP.</p>
+          <h1>Eyewear Catalog</h1>
+          <p>Internal use for building orders to the supplier — each model groups its color/lens variants, with cost price and SRP.</p>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
-          <button class="btn small" onclick="openCompanyProfileForm()">🏢 Datos de la empresa</button>
-          <button class="btn small" onclick="openOrderBuilder()">🧾 Generar pedido</button>
-          <button class="btn primary" onclick="openEyewearForm()">+ Agregar modelo</button>
+          <button class="btn small" onclick="openCompanyProfileForm()">🏢 Company Info</button>
+          <button class="btn small" onclick="openOrderBuilder()">🧾 Generate Order</button>
+          <button class="btn primary" onclick="openEyewearForm()">+ Add Model</button>
         </div>
       </div>
       <div class="toolbar" style="grid-template-columns:1fr auto auto">
-        <input id="ey-search" placeholder="Buscar código, modelo, variante…" oninput="renderEyewear()">
+        <input id="ey-search" placeholder="Search code, model, variant…" oninput="renderEyewear()">
         <select id="ey-series" onchange="renderEyewear()">
-          <option value="">Toda serie</option>
+          <option value="">All series</option>
         </select>
         <button class="btn small" onclick="loadEyewear()">↻</button>
       </div>
-      <div class="grid" id="ey-grid"><div class="empty">Cargando anteojos…</div></div>
+      <div class="grid" id="ey-grid"><div class="empty">Loading eyewear…</div></div>
     </div>
 
-    <!-- ================= PRODUCTOS ================= -->
+    <!-- ================= PRODUCTS ================= -->
     <div class="view" id="view-productos">
       <div class="pagehead">
         <div>
-          <h1>Productos personalizados</h1>
-          <p>Crea jerseys, bibs, medias, guantes, chalecos, jackets, casquettes, run shorts, run shirts y speedsuits asignando telas y pads por zona.</p>
+          <h1>Custom Products</h1>
+          <p>Create jerseys, bibs, socks, gloves, vests, jackets, caps, run shorts, run shirts and speedsuits by assigning fabrics and pads per zone.</p>
         </div>
-        <button class="btn primary" onclick="openProductForm()">+ Crear producto</button>
+        <button class="btn primary" onclick="openProductForm()">+ Create Product</button>
       </div>
       <div class="toolbar" style="grid-template-columns:minmax(220px,2fr) repeat(2,minmax(140px,1fr)) auto">
-        <input id="p-search" placeholder="Buscar código, nombre, cliente…" oninput="renderProducts()">
-        <select id="p-type" onchange="renderProducts()"><option value="">Todo tipo</option></select>
-        <select id="p-client" onchange="renderProducts()"><option value="">Todo cliente</option></select>
+        <input id="p-search" placeholder="Search code, name, client…" oninput="renderProducts()">
+        <select id="p-type" onchange="renderProducts()"><option value="">All types</option></select>
+        <select id="p-client" onchange="renderProducts()"><option value="">All clients</option></select>
         <button class="btn small" onclick="loadProducts()">↻</button>
       </div>
       <div class="table-wrap">
         <table>
-          <thead><tr><th>Código</th><th>Nombre</th><th>Tipo</th><th>Cliente</th><th>Zonas</th><th>Tallas</th><th>Archivos</th><th>Fecha</th><th></th></tr></thead>
-          <tbody id="product-rows"><tr><td colspan="9" class="empty">Cargando productos…</td></tr></tbody>
+          <thead><tr><th>Code</th><th>Name</th><th>Type</th><th>Client</th><th>Zones</th><th>Sizes</th><th>Files</th><th>Date</th><th></th></tr></thead>
+          <tbody id="product-rows"><tr><td colspan="9" class="empty">Loading products…</td></tr></tbody>
         </table>
       </div>
     </div>
 
-    <!-- ================= CLIENTES ================= -->
+    <!-- ================= CLIENTS ================= -->
     <div class="view" id="view-clientes">
       <div class="pagehead">
         <div>
-          <h1>Clientes</h1>
-          <p>Ficha básica de clientes para vincular con los productos que se creen.</p>
+          <h1>Clients</h1>
+          <p>Basic client record to link with the products you create.</p>
         </div>
-        <button class="btn primary" onclick="openClientForm()">+ Agregar cliente</button>
+        <button class="btn primary" onclick="openClientForm()">+ Add Client</button>
       </div>
       <div class="toolbar" style="grid-template-columns:1fr auto">
-        <input id="c-search" placeholder="Buscar cliente…" oninput="renderClients()">
+        <input id="c-search" placeholder="Search client…" oninput="renderClients()">
         <button class="btn small" onclick="loadClients()">↻</button>
       </div>
       <div class="table-wrap">
         <table>
-          <thead><tr><th>Código</th><th>Nombre</th><th>Contacto</th><th>Email</th><th>Teléfono</th><th>Productos</th><th></th></tr></thead>
-          <tbody id="client-rows"><tr><td colspan="7" class="empty">Cargando clientes…</td></tr></tbody>
+          <thead><tr><th>Code</th><th>Name</th><th>Contact</th><th>Email</th><th>Phone</th><th>Products</th><th></th></tr></thead>
+          <tbody id="client-rows"><tr><td colspan="7" class="empty">Loading clients…</td></tr></tbody>
         </table>
       </div>
     </div>
 
-    <footer class="note">TopStone Fabric Selector — datos en Supabase (proyecto "Garantias Ciclismo y Mas", esquema topstone_*).</footer>
+    <footer class="note">TopStone Fabric Selector — data in Supabase (project "Garantias Ciclismo y Mas", topstone_* schema).</footer>
   </div>
 </div>
 
@@ -261,10 +261,10 @@ footer.note{color:var(--muted);font-size:11px;margin-top:20px}
 <div class="modal-bg" id="modal-order-builder"><div class="modal" id="modal-order-builder-body" style="max-width:1080px"></div></div>
 <div class="modal-bg lightbox-bg" id="modal-img-lightbox">
   <button class="close" onclick="closeLightbox()">×</button>
-  <img id="lightbox-img" src="" alt="Foto de tela" onclick="closeLightbox()">
+  <img id="lightbox-img" src="" alt="Fabric photo" onclick="closeLightbox()">
 </div>
 
 <!-- cache-busting: bump ?v= on every future app.js change so browsers/CDN never serve a stale copy -->
-<script src="app.js?v=14"></script>
+<script src="app.js?v=15"></script>
 </body>
 </html>

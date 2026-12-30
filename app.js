@@ -11,35 +11,35 @@ const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 const PRODUCT_TYPES = [
   { value: "jersey", label: "Jersey" },
   { value: "bib", label: "Bib" },
-  { value: "medias", label: "Medias" },
-  { value: "guantes", label: "Guantes" },
-  { value: "chaleco", label: "Chaleco" },
+  { value: "medias", label: "Socks" },
+  { value: "guantes", label: "Gloves" },
+  { value: "chaleco", label: "Vest" },
   { value: "jacket", label: "Jacket" },
-  { value: "casquette", label: "Casquette" },
+  { value: "casquette", label: "Cap" },
   { value: "run_short", label: "Run Short" },
   { value: "run_shirt", label: "Run Shirt" },
   { value: "speedsuit", label: "Speedsuit" },
 ];
 
 const SIZE_OPTIONS = ["2XS", "XS", "S", "M", "L", "XL", "2XL", "3XL"];
-const GENDER_OPTIONS = ["Hombre", "Mujer", "Unisex"];
+const GENDER_OPTIONS = ["Men", "Women", "Unisex"];
 
 // fabricFunctions is now DB-backed (topstone_fabric_functions) instead of a hardcoded list,
 // so the user can add/rename/delete characteristics from the UI. Loaded via loadFabricFunctions().
 let fabricFunctions = []; // [{id, name, sort_order}]
 
-// Pad/badana characteristics — used by the Pads catalog (topstone_pads), a peer catalog to
-// Telas: pads are assigned into products by zone (see productZoneRows), not created as products
+// Pad/chamois characteristics — used by the Pads catalog (topstone_pads), a peer catalog to
+// Fabrics: pads are assigned into products by zone (see productZoneRows), not created as products
 // themselves. Terminology based on Elastic Interface's own product literature (chamois-design
 // and long-distance-pad guides at elasticinterface.com).
-const PAD_GENDER_OPTIONS = ["Hombre", "Mujer", "Unisex", "Niño"];
-const PAD_DENSITY_OPTIONS = ["Adaptativa (~80 kg/m³)", "Media (~110 kg/m³)", "Alta / HCS (~200 kg/m³)", "Multi-densidad"];
-const PAD_FOAM_OPTIONS = ["Célula cerrada", "Célula abierta", "Híbrida (HCS: cerrada + abierta)", "Reticulada (sandwich 3 capas)"];
-const PAD_TOPSHEET_OPTIONS = ["Estándar transpirable", "Super Air Layer (perforado)", "Air Mapping (zonas sin espuma)"];
-const PAD_USAGE_OPTIONS = ["Ruta / Road", "Gravel", "MTB", "Triatlón / TT", "Ultra-distancia / Ultracycling"];
-const PAD_HOURS_OPTIONS = ["Hasta 3h", "3-5h", "5-8h", "8h+ / Ultra"];
-const PAD_ATTACHMENT_OPTIONS = ["Cosido (sewn-in)", "Termosellado / pegado (bonded)"];
-const PAD_TREATMENT_OPTIONS = ["Antibacterial", "Secado rápido", "Control térmico", "Anti-rozadura (wings)"];
+const PAD_GENDER_OPTIONS = ["Men", "Women", "Unisex", "Kids"];
+const PAD_DENSITY_OPTIONS = ["Adaptive (~80 kg/m³)", "Medium (~110 kg/m³)", "High / HCS (~200 kg/m³)", "Multi-density"];
+const PAD_FOAM_OPTIONS = ["Closed cell", "Open cell", "Hybrid (HCS: closed + open)", "Reticulated (3-layer sandwich)"];
+const PAD_TOPSHEET_OPTIONS = ["Standard breathable", "Super Air Layer (perforated)", "Air Mapping (foam-free zones)"];
+const PAD_USAGE_OPTIONS = ["Road", "Gravel", "MTB", "Triathlon / TT", "Ultra-distance / Ultracycling"];
+const PAD_HOURS_OPTIONS = ["Up to 3h", "3-5h", "5-8h", "8h+ / Ultra"];
+const PAD_ATTACHMENT_OPTIONS = ["Sewn-in", "Heat-sealed / bonded"];
+const PAD_TREATMENT_OPTIONS = ["Antibacterial", "Quick-dry", "Thermal control", "Anti-chafe (wings)"];
 
 let fabrics = [];       // cache: [{...fabric, images:[url,...]}]
 let pads = [];           // cache: [{...pad}] — topstone_pads, assigned into products by zone
@@ -64,7 +64,7 @@ function toast(msg, isErr) {
 function fmtDate(s) {
   if (!s) return "—";
   const d = new Date(s);
-  return d.toLocaleDateString("es-CR", { year: "numeric", month: "short", day: "numeric" });
+  return d.toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" });
 }
 function gradeClass(g) {
   if (g === "Premium") return "premium";
@@ -124,13 +124,13 @@ $all(".nav-item").forEach(item => {
 // FABRICS
 // =====================================================================
 async function loadFabrics() {
-  $("#fabric-grid").innerHTML = '<div class="empty">Cargando telas…</div>';
+  $("#fabric-grid").innerHTML = '<div class="empty">Loading fabrics…</div>';
   const { data: fdata, error: ferr } = await sb.from("topstone_fabrics").select("*").order("code");
-  if (ferr) { toast("Error cargando telas: " + ferr.message, true); return; }
+  if (ferr) { toast("Error loading fabrics: " + ferr.message, true); return; }
   const { data: idata, error: ierr } = await sb.from("topstone_fabric_images").select("*").order("sort_order");
-  if (ierr) { toast("Error cargando imágenes: " + ierr.message, true); return; }
+  if (ierr) { toast("Error loading images: " + ierr.message, true); return; }
   const { data: cdata, error: cerr } = await sb.from("topstone_fabric_colors").select("*").order("sort_order");
-  if (cerr) { toast("Error cargando colores: " + cerr.message, true); return; }
+  if (cerr) { toast("Error loading colors: " + cerr.message, true); return; }
   const imgMap = {};
   (idata || []).forEach(row => {
     (imgMap[row.fabric_id] = imgMap[row.fabric_id] || []).push(row.url);
@@ -154,7 +154,7 @@ function populateFuncFilter() {
   fabrics.forEach(f => (f.functions || []).forEach(fn => found.add(fn)));
   // keep the known list first (in a sensible order), then any custom/orphan tags found in the data
   const ordered = known.filter(fn => found.has(fn)).concat([...found].filter(fn => !known.includes(fn)).sort());
-  sel.innerHTML = '<option value="">Toda característica</option>' + ordered.map(fn => `<option value="${esc(fn)}">${esc(fn)}</option>`).join("");
+  sel.innerHTML = '<option value="">All features</option>' + ordered.map(fn => `<option value="${esc(fn)}">${esc(fn)}</option>`).join("");
   sel.value = current;
 }
 
@@ -163,7 +163,7 @@ function populateFuncFilter() {
 // =====================================================================
 async function loadFabricFunctions() {
   const { data, error } = await sb.from("topstone_fabric_functions").select("*").order("sort_order");
-  if (error) { toast("Error cargando características: " + error.message, true); return; }
+  if (error) { toast("Error loading features: " + error.message, true); return; }
   fabricFunctions = data || [];
 }
 function openFuncManager() {
@@ -188,21 +188,21 @@ function closeFuncManager() {
 function renderFuncManager() {
   $("#modal-func-manager-body").innerHTML = `
     <button class="close" onclick="closeFuncManager()">×</button>
-    <h2>Características de telas</h2>
-    <div class="hint" style="margin:0 0 10px">Agrega, renombra o elimina las características disponibles (Funcionalidad). Al renombrar, se actualiza en todas las telas que ya la tengan asignada. Al eliminar, se quita de esas telas — la tela en sí no se borra.</div>
+    <h2>Fabric Features</h2>
+    <div class="hint" style="margin:0 0 10px">Add, rename or delete the available features (Functionality). Renaming updates it across all fabrics that already have it assigned. Deleting removes it from those fabrics — the fabric itself is not deleted.</div>
     <div id="func-manager-rows">
       ${fabricFunctions.map(fn => `
         <div class="filepill" style="display:flex;gap:6px;align-items:center;width:100%;margin:0 0 6px 0;padding:6px 8px">
           <input value="${esc(fn.name)}" style="flex:1" id="func-name-${fn.id}" onkeydown="if(event.key==='Enter')renameFabricFunction('${fn.id}')">
-          <button class="btn small" onclick="renameFabricFunction('${fn.id}')">Guardar</button>
+          <button class="btn small" onclick="renameFabricFunction('${fn.id}')">Save</button>
           <button class="btn danger small" onclick="deleteFabricFunction('${fn.id}','${esc(fn.name).replace(/'/g, "\\'")}')">×</button>
-        </div>`).join("") || '<div class="small">Sin características todavía.</div>'}
+        </div>`).join("") || '<div class="small">No features yet.</div>'}
     </div>
     <div style="display:flex;gap:6px;margin-top:12px">
-      <input id="func-new-name" placeholder="Nueva característica (ej: Aero)" style="flex:1" onkeydown="if(event.key==='Enter')addFabricFunction()">
-      <button class="btn primary small" onclick="addFabricFunction()">+ Agregar</button>
+      <input id="func-new-name" placeholder="New feature (e.g. Aero)" style="flex:1" onkeydown="if(event.key==='Enter')addFabricFunction()">
+      <button class="btn primary small" onclick="addFabricFunction()">+ Add</button>
     </div>
-    <div style="margin-top:16px"><button class="btn" onclick="closeFuncManager()">Cerrar</button></div>
+    <div style="margin-top:16px"><button class="btn" onclick="closeFuncManager()">Close</button></div>
   `;
 }
 async function addFabricFunction() {
@@ -211,10 +211,10 @@ async function addFabricFunction() {
   if (!name) return;
   const nextOrder = fabricFunctions.length ? Math.max(...fabricFunctions.map(f => f.sort_order)) + 1 : 0;
   const { error } = await sb.from("topstone_fabric_functions").insert({ name, sort_order: nextOrder });
-  if (error) { toast(error.code === "23505" ? "Esa característica ya existe" : "Error: " + error.message, true); return; }
+  if (error) { toast(error.code === "23505" ? "That feature already exists" : "Error: " + error.message, true); return; }
   await loadFabricFunctions();
   renderFuncManager();
-  toast(`"${name}" agregada ✓`);
+  toast(`"${name}" added ✓`);
 }
 async function renameFabricFunction(id) {
   const fn = fabricFunctions.find(f => f.id === id);
@@ -222,16 +222,16 @@ async function renameFabricFunction(id) {
   const newName = input.value.trim();
   if (!fn || !newName || newName === fn.name) return;
   const { error } = await sb.from("topstone_fabric_functions").update({ name: newName }).eq("id", id);
-  if (error) { toast(error.code === "23505" ? "Ya existe una característica con ese nombre" : "Error: " + error.message, true); input.value = fn.name; return; }
+  if (error) { toast(error.code === "23505" ? "A feature with that name already exists" : "Error: " + error.message, true); input.value = fn.name; return; }
   const { error: cascErr } = await sb.rpc("topstone_rename_fabric_function", { p_old: fn.name, p_new: newName });
-  if (cascErr) toast("Se renombró, pero hubo un error actualizando las telas: " + cascErr.message, true);
+  if (cascErr) toast("Renamed, but there was an error updating the fabrics: " + cascErr.message, true);
   await loadFabricFunctions();
   await loadFabrics();
   renderFuncManager();
-  toast(`Renombrada a "${newName}" ✓`);
+  toast(`Renamed to "${newName}" ✓`);
 }
 async function deleteFabricFunction(id, name) {
-  if (!confirm(`¿Eliminar "${name}"? Se quitará de todas las telas que la tengan asignada (las telas no se borran).`)) return;
+  if (!confirm(`Delete "${name}"? It will be removed from all fabrics that have it assigned (the fabrics themselves won't be deleted).`)) return;
   const { error: cascErr } = await sb.rpc("topstone_delete_fabric_function", { p_name: name });
   if (cascErr) { toast("Error: " + cascErr.message, true); return; }
   const { error } = await sb.from("topstone_fabric_functions").delete().eq("id", id);
@@ -239,7 +239,7 @@ async function deleteFabricFunction(id, name) {
   await loadFabricFunctions();
   await loadFabrics();
   renderFuncManager();
-  toast(`"${name}" eliminada ✓`);
+  toast(`"${name}" deleted ✓`);
 }
 
 function renderFabricStats() {
@@ -249,12 +249,12 @@ function renderFabricStats() {
   const cats = { tops: 0, bottoms: 0, others: 0 };
   fabrics.forEach(f => cats[f.category] = (cats[f.category] || 0) + 1);
   $("#fabric-stats").innerHTML = `
-    <div class="stat"><b>${total}</b><span>Telas</span></div>
+    <div class="stat"><b>${total}</b><span>Fabrics</span></div>
     <div class="stat"><b>${cats.tops}</b><span>Tops</span></div>
     <div class="stat"><b>${cats.bottoms}</b><span>Bottoms</span></div>
     <div class="stat"><b>${cats.others}</b><span>Others</span></div>
-    <div class="stat"><b>${withImg}</b><span>Con foto</span></div>
-    <div class="stat"><b>${review}</b><span>Por revisar</span></div>`;
+    <div class="stat"><b>${withImg}</b><span>With photo</span></div>
+    <div class="stat"><b>${review}</b><span>To review</span></div>`;
 }
 
 function renderFabrics() {
@@ -281,22 +281,22 @@ function renderFabrics() {
   else rows.sort((a, b) => a.code.localeCompare(b.code));
 
   const grid = $("#fabric-grid");
-  if (!rows.length) { grid.innerHTML = '<div class="empty">No hay telas con esos filtros.</div>'; return; }
+  if (!rows.length) { grid.innerHTML = '<div class="empty">No fabrics match those filters.</div>'; return; }
   grid.innerHTML = rows.map(f => `
     <div class="card">
-      <div class="thumb" onclick="${f.images[0] ? `openImageLightbox('${esc(f.images[0])}')` : `openFabricDetail('${f.id}')`}">${f.images[0] ? `<img loading="lazy" src="${esc(f.images[0])}">` : '<div class="noimg">Sin imagen</div>'}</div>
+      <div class="thumb" onclick="${f.images[0] ? `openImageLightbox('${esc(f.images[0])}')` : `openFabricDetail('${f.id}')`}">${f.images[0] ? `<img loading="lazy" src="${esc(f.images[0])}">` : '<div class="noimg">No image</div>'}</div>
       <div class="body" onclick="openFabricDetail('${f.id}')">
         <div class="code">${esc(f.code)}</div>
         <div class="name">${esc(f.name)}</div>
         <div class="row-meta">
           <span class="badge cat-${f.category}">${f.category}</span>
           <span class="badge ${gradeClass(f.grade)}">${esc(f.grade)}</span>
-          ${f.needs_review ? '<span class="badge review">Revisar</span>' : ""}
+          ${f.needs_review ? '<span class="badge review">Review</span>' : ""}
         </div>
         <div class="small">${esc(f.specification || "—")}</div>
         ${f.colors.length ? `
         <div class="color-count-hover">
-          🎨 ${f.colors.length} color${f.colors.length > 1 ? "es" : ""}
+          🎨 ${f.colors.length} color${f.colors.length > 1 ? "s" : ""}
           <div class="color-tooltip">
             ${f.colors.map(c => `<div class="color-tooltip-item">${c.color_hex ? `<span class="swatch" style="background:${esc(c.color_hex)}"></span>` : ""}${esc(c.color_name)}</div>`).join("")}
           </div>
@@ -314,22 +314,22 @@ function openFabricDetail(id) {
     <div class="row-meta">
       <span class="badge cat-${f.category}">${f.category}</span>
       <span class="badge ${gradeClass(f.grade)}">${esc(f.grade)}</span>
-      ${f.needs_review ? '<span class="badge review">Por revisar</span>' : ""}
+      ${f.needs_review ? '<span class="badge review">To review</span>' : ""}
       ${(f.functions || []).map(x => `<span class="badge mid">${esc(x)}</span>`).join("")}
     </div>
-    <div class="gallery">${f.images.length ? f.images.map(u => `<img src="${esc(u)}" onclick="openImageLightbox('${esc(u)}')">`).join("") : '<div class="small">Sin fotos cargadas todavía.</div>'}</div>
+    <div class="gallery">${f.images.length ? f.images.map(u => `<img src="${esc(u)}" onclick="openImageLightbox('${esc(u)}')">`).join("") : '<div class="small">No photos uploaded yet.</div>'}</div>
     <div class="kv">
-      <b>Especificación</b><span>${esc(f.specification || "—")}</span>
-      <b>Composición</b><span>${esc(f.composition || "—")}</span>
-      <b>Compresión estimada</b><span>${esc(f.compression_label || "—")} (${f.compression_score ?? "—"}/5)</span>
-      <b>Uso probable</b><span>${esc(f.probable_use || "—")}</span>
-      <b>Análisis técnico</b><span>${esc(f.technical_analysis || "—")}</span>
-      <b>Descripción</b><span>${esc(f.description || "—")}</span>
-      ${f.review_notes ? `<b>Notas de revisión</b><span>${esc(f.review_notes)}</span>` : ""}
-      <b>Origen</b><span class="small">${esc(f.source_note || "—")}</span>
+      <b>Specification</b><span>${esc(f.specification || "—")}</span>
+      <b>Composition</b><span>${esc(f.composition || "—")}</span>
+      <b>Estimated compression</b><span>${esc(f.compression_label || "—")} (${f.compression_score ?? "—"}/5)</span>
+      <b>Probable use</b><span>${esc(f.probable_use || "—")}</span>
+      <b>Technical analysis</b><span>${esc(f.technical_analysis || "—")}</span>
+      <b>Description</b><span>${esc(f.description || "—")}</span>
+      ${f.review_notes ? `<b>Review notes</b><span>${esc(f.review_notes)}</span>` : ""}
+      <b>Source</b><span class="small">${esc(f.source_note || "—")}</span>
     </div>
     ${f.colors.length ? `
-    <label style="margin-top:16px;display:block">Colores disponibles (${f.colors.length})</label>
+    <label style="margin-top:16px;display:block">Available colors (${f.colors.length})</label>
     <div class="pfz-list">
       ${f.colors.map(c => `
         <div class="pfz-item">
@@ -342,8 +342,8 @@ function openFabricDetail(id) {
         </div>`).join("")}
     </div>` : ""}
     <div style="display:flex;gap:8px;margin-top:16px">
-      <button class="btn primary" onclick="closeAllModals();openFabricForm('${f.id}')">Editar</button>
-      <button class="btn danger" onclick="deleteFabric('${f.id}')">Borrar</button>
+      <button class="btn primary" onclick="closeAllModals();openFabricForm('${f.id}')">Edit</button>
+      <button class="btn danger" onclick="deleteFabric('${f.id}')">Delete</button>
     </div>`;
   closeAllModals();
   $("#modal-fabric-detail").classList.add("show");
@@ -351,7 +351,7 @@ function openFabricDetail(id) {
 
 let pendingFabricImages = []; // File objects staged for upload on save
 let pendingFabricRemovals = []; // urls to remove on save
-let fabricExistingOrder = []; // ordered urls of currently-kept existing images (index 0 = principal)
+let fabricExistingOrder = []; // ordered urls of currently-kept existing images (index 0 = main)
 let fabricColorRows = []; // [{color_name, color_hex, notes, existingUrl, newFile}]
 
 function openFabricForm(id) {
@@ -365,30 +365,30 @@ function openFabricForm(id) {
   })) : [];
   $("#modal-fabric-form-body").innerHTML = `
     <button class="close" onclick="closeAllModals()">×</button>
-    <h2>${f ? "Editar tela" : "Agregar tela"}</h2>
+    <h2>${f ? "Edit Fabric" : "Add Fabric"}</h2>
     <div class="formgrid">
-      <div><label>Código *</label><input id="ff-code" value="${f ? esc(f.code) : ""}" ${f ? "disabled" : ""} placeholder="MN0099"></div>
-      <div><label>Nombre</label><input id="ff-name" value="${f ? esc(f.name) : ""}"></div>
-      <div><label>Categoría *</label>
+      <div><label>Code *</label><input id="ff-code" value="${f ? esc(f.code) : ""}" ${f ? "disabled" : ""} placeholder="MN0099"></div>
+      <div><label>Name</label><input id="ff-name" value="${f ? esc(f.name) : ""}"></div>
+      <div><label>Category *</label>
         <select id="ff-cat">
           <option value="tops" ${f?.category === "tops" ? "selected" : ""}>Tops</option>
           <option value="bottoms" ${f?.category === "bottoms" ? "selected" : ""}>Bottoms</option>
           <option value="others" ${!f || f.category === "others" ? "selected" : ""}>Others</option>
         </select>
       </div>
-      <div><label>Gama</label>
+      <div><label>Grade</label>
         <select id="ff-grade">
-          ${["Premium", "Mid-range", "Basic", "No indicada"].map(g => `<option ${f?.grade === g ? "selected" : ""}>${g}</option>`).join("")}
+          ${["Premium", "Mid-range", "Basic", "Not specified"].map(g => `<option ${f?.grade === g ? "selected" : ""}>${g}</option>`).join("")}
         </select>
       </div>
-      <div class="full"><label>Especificación</label><input id="ff-spec" value="${f ? esc(f.specification) : ""}" placeholder="150CM*200G/㎡"></div>
-      <div class="full"><label>Composición</label><input id="ff-comp" value="${f ? esc(f.composition) : ""}" placeholder="80%NYLON+20%ELASTANE"></div>
-      <div class="full"><label>Descripción</label><textarea id="ff-desc" rows="3">${f ? esc(f.description) : ""}</textarea></div>
-      <div><label>Uso probable</label><input id="ff-role" value="${f ? esc(f.probable_use) : ""}"></div>
-      <div><label>Compresión estimada (1-5)</label><input id="ff-compscore" type="number" min="1" max="5" step="0.1" value="${f?.compression_score ?? ""}"></div>
-      <div class="full"><label>Análisis técnico</label><textarea id="ff-analysis" rows="3">${f ? esc(f.technical_analysis) : ""}</textarea></div>
+      <div class="full"><label>Specification</label><input id="ff-spec" value="${f ? esc(f.specification) : ""}" placeholder="150CM*200G/㎡"></div>
+      <div class="full"><label>Composition</label><input id="ff-comp" value="${f ? esc(f.composition) : ""}" placeholder="80%NYLON+20%ELASTANE"></div>
+      <div class="full"><label>Description</label><textarea id="ff-desc" rows="3">${f ? esc(f.description) : ""}</textarea></div>
+      <div><label>Probable use</label><input id="ff-role" value="${f ? esc(f.probable_use) : ""}"></div>
+      <div><label>Estimated compression (1-5)</label><input id="ff-compscore" type="number" min="1" max="5" step="0.1" value="${f?.compression_score ?? ""}"></div>
+      <div class="full"><label>Technical analysis</label><textarea id="ff-analysis" rows="3">${f ? esc(f.technical_analysis) : ""}</textarea></div>
       <div class="full">
-        <label>Funcionalidad <a href="#" onclick="openFuncManager();return false" style="font-weight:400;font-size:11px;margin-left:8px">⚙ Gestionar características</a></label>
+        <label>Functionality <a href="#" onclick="openFuncManager();return false" style="font-weight:400;font-size:11px;margin-left:8px">⚙ Manage features</a></label>
         <div class="tag-picker" id="ff-functions">
           ${fabricFunctions.map(fn => {
             const on = f && (f.functions || []).includes(fn.name);
@@ -397,22 +397,22 @@ function openFabricForm(id) {
         </div>
       </div>
       <div class="full">
-        <label>Colores disponibles</label>
-        <div class="hint" style="margin:0 0 6px">Si esta tela viene en varios colores bajo el mismo código, agrégalos aquí — se muestran como cantidad en la tarjeta y en el detalle.</div>
+        <label>Available colors</label>
+        <div class="hint" style="margin:0 0 6px">If this fabric comes in several colors under the same code, add them here — they're shown as a count on the card and in the detail view.</div>
         <div id="ff-colors"></div>
-        <button type="button" class="btn small" onclick="addColorRow()">+ Agregar color</button>
+        <button type="button" class="btn small" onclick="addColorRow()">+ Add Color</button>
       </div>
       <div class="full">
-        <label>Fotos</label>
-        <div class="hint" style="margin:0 0 6px">La primera foto (marcada "Principal") es la que se muestra en la tarjeta del catálogo. Usa las flechas para reordenar o "★ Principal" para elegir otra.</div>
+        <label>Photos</label>
+        <div class="hint" style="margin:0 0 6px">The first photo (marked "Main") is the one shown on the catalog card. Use the arrows to reorder, or "★ Main" to pick a different one.</div>
         <div id="ff-existing-imgs" class="gallery"></div>
         <input type="file" id="ff-file-input" multiple accept="image/*" onchange="stageFabricImages(this.files)">
-        <div class="hint">Puedes seleccionar varias fotos. Se suben al guardar, después de las existentes.</div>
+        <div class="hint">You can select several photos. They upload on save, after the existing ones.</div>
         <div id="ff-staged-list"></div>
       </div>
       <div class="full" style="margin-top:16px;display:flex;gap:8px">
-        <button class="btn primary" id="ff-save-btn" onclick="saveFabric('${f ? f.id : ""}')">Guardar</button>
-        <button class="btn" onclick="closeAllModals()">Cancelar</button>
+        <button class="btn primary" id="ff-save-btn" onclick="saveFabric('${f ? f.id : ""}')">Save</button>
+        <button class="btn" onclick="closeAllModals()">Cancel</button>
       </div>
     </div>`;
   closeAllModals();
@@ -426,17 +426,17 @@ function renderColorRows() {
   el.innerHTML = fabricColorRows.map((c, i) => `
     <div class="color-row">
       <div><label style="margin:0 0 3px">Color</label>
-        <input type="color" class="color-input" value="${c.color_hex || "#888888"}" title="Color (opcional)" onchange="fabricColorRows[${i}].color_hex=this.value">
+        <input type="color" class="color-input" value="${c.color_hex || "#888888"}" title="Color (optional)" onchange="fabricColorRows[${i}].color_hex=this.value">
       </div>
-      <div><label style="margin:0 0 3px">Nombre del color *</label><input value="${esc(c.color_name || "")}" placeholder="Ej: Azul marino" oninput="fabricColorRows[${i}].color_name=this.value"></div>
-      <div><label style="margin:0 0 3px">Nota</label><input value="${esc(c.notes || "")}" oninput="fabricColorRows[${i}].notes=this.value"></div>
+      <div><label style="margin:0 0 3px">Color name *</label><input value="${esc(c.color_name || "")}" placeholder="e.g. Navy blue" oninput="fabricColorRows[${i}].color_name=this.value"></div>
+      <div><label style="margin:0 0 3px">Note</label><input value="${esc(c.notes || "")}" oninput="fabricColorRows[${i}].notes=this.value"></div>
       <div>
-        <label style="margin:0 0 3px">Foto (opcional)</label>
+        <label style="margin:0 0 3px">Photo (optional)</label>
         ${c.existingUrl && !c.newFile ? `<div style="display:flex;align-items:center;gap:6px;margin-bottom:4px"><img src="${esc(c.existingUrl)}" style="width:30px;height:30px;object-fit:cover;border-radius:6px"><button type="button" class="btn danger small" style="padding:2px 6px" onclick="fabricColorRows[${i}].existingUrl='';renderColorRows()">×</button></div>` : ""}
         <input type="file" accept="image/*" onchange="stageColorImage(${i}, this.files[0])">
       </div>
       <button type="button" class="btn danger small" onclick="removeColorRow(${i})">×</button>
-    </div>`).join("") || '<div class="small">Sin colores agregados — si la tela solo viene en un color, puedes dejar esto vacío.</div>';
+    </div>`).join("") || '<div class="small">No colors added — if the fabric only comes in one color, you can leave this empty.</div>';
 }
 function addColorRow() {
   fabricColorRows.push({ color_name: "", color_hex: "", notes: "", existingUrl: "", newFile: null });
@@ -455,16 +455,16 @@ function renderFabricExistingImages() {
   el.innerHTML = fabricExistingOrder.map((u, i) => `
     <div style="position:relative">
       <img src="${esc(u)}">
-      ${i === 0 ? '<span class="badge premium" style="position:absolute;top:4px;left:4px">Principal</span>' : ""}
+      ${i === 0 ? '<span class="badge premium" style="position:absolute;top:4px;left:4px">Main</span>' : ""}
       <button class="btn danger small" style="position:absolute;top:4px;right:4px;padding:2px 7px" onclick="removeFabricImg(${i})">×</button>
       <div style="position:absolute;bottom:4px;left:4px;right:4px;display:flex;gap:4px;justify-content:space-between;background:rgba(4,8,12,.6);border-radius:6px;padding:3px">
         <div style="display:flex;gap:4px">
           <button type="button" class="btn small" style="padding:2px 6px" onclick="moveFabricImg(${i},-1)" ${i === 0 ? "disabled" : ""}>‹</button>
           <button type="button" class="btn small" style="padding:2px 6px" onclick="moveFabricImg(${i},1)" ${i === n - 1 ? "disabled" : ""}>›</button>
         </div>
-        ${i !== 0 ? `<button type="button" class="btn small" style="padding:2px 6px" onclick="setFabricImgMain(${i})">★ Principal</button>` : ""}
+        ${i !== 0 ? `<button type="button" class="btn small" style="padding:2px 6px" onclick="setFabricImgMain(${i})">★ Main</button>` : ""}
       </div>
-    </div>`).join("") || '<div class="small">Sin fotos todavía.</div>';
+    </div>`).join("") || '<div class="small">No photos yet.</div>';
 }
 function moveFabricImg(i, dir) {
   const j = i + dir;
@@ -489,8 +489,8 @@ function stageFabricImages(fileList) {
 }
 async function saveFabric(id) {
   const code = $("#ff-code").value.trim().toUpperCase();
-  if (!code) { toast("El código es obligatorio", true); return; }
-  const btn = $("#ff-save-btn"); btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> Guardando…';
+  if (!code) { toast("Code is required", true); return; }
+  const btn = $("#ff-save-btn"); btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> Saving…';
   try {
     const payload = {
       code,
@@ -554,43 +554,43 @@ async function saveFabric(id) {
       });
       if (colErr) throw colErr;
     }
-    toast("Tela guardada ✓");
+    toast("Fabric saved ✓");
     closeAllModals();
     await loadFabrics();
   } catch (e) {
     toast("Error: " + e.message, true);
   } finally {
-    btn.disabled = false; btn.textContent = "Guardar";
+    btn.disabled = false; btn.textContent = "Save";
   }
 }
 async function deleteFabric(id) {
   const f = fabrics.find(x => x.id === id);
   if (!f) return;
-  if (!confirm(`¿Borrar la tela ${f.code}? También se borrarán sus fotos y se desvinculará de productos que la usen.`)) return;
+  if (!confirm(`Delete fabric ${f.code}? Its photos will also be deleted and it will be unlinked from any products using it.`)) return;
   try {
     for (const url of f.images) await removeStorageObject(BUCKET_FABRICS, url);
     for (const c of f.colors) if (c.image_url) await removeStorageObject(BUCKET_FABRICS, c.image_url);
     const { error } = await sb.from("topstone_fabrics").delete().eq("id", id);
     if (error) throw error;
-    toast("Tela borrada");
+    toast("Fabric deleted");
     closeAllModals();
     await loadFabrics();
   } catch (e) { toast("Error: " + e.message, true); }
 }
 
 // =====================================================================
-// PADS — peer catalog to Telas; assigned into products by zone (like fabrics),
+// PADS — peer catalog to Fabrics; assigned into products by zone (like fabrics),
 // not created as products themselves.
 // =====================================================================
 async function loadPads() {
   const grid = $("#pad-grid");
-  if (grid) grid.innerHTML = '<div class="empty">Cargando pads…</div>';
+  if (grid) grid.innerHTML = '<div class="empty">Loading pads…</div>';
   const { data, error } = await sb.from("topstone_pads").select("*").order("code");
-  if (error) { toast("Error cargando pads: " + error.message, true); return; }
+  if (error) { toast("Error loading pads: " + error.message, true); return; }
   const { data: idata, error: ierr } = await sb.from("topstone_pad_images").select("*").order("sort_order");
-  if (ierr) { toast("Error cargando fotos de pads: " + ierr.message, true); return; }
+  if (ierr) { toast("Error loading pad photos: " + ierr.message, true); return; }
   const { data: vdata, error: verr } = await sb.from("topstone_pad_variants").select("*").order("sort_order");
-  if (verr) { toast("Error cargando variantes de pads: " + verr.message, true); return; }
+  if (verr) { toast("Error loading pad variants: " + verr.message, true); return; }
   const imgMap = {};
   (idata || []).forEach(row => {
     (imgMap[row.pad_id] = imgMap[row.pad_id] || []).push(row.url);
@@ -614,13 +614,13 @@ function renderPads() {
   const origin = $("#pd-origin") ? $("#pd-origin").value : "";
   let rows = pads.filter(p => !q || (p.code + " " + p.name + " " + p.brand).toLowerCase().includes(q));
   if (origin) rows = rows.filter(p => p.origin === origin);
-  if (!rows.length) { grid.innerHTML = '<div class="empty">Sin pads todavía. Crea el primero con "+ Agregar pad".</div>'; return; }
+  if (!rows.length) { grid.innerHTML = '<div class="empty">No pads yet. Create the first one with "+ Add Pad".</div>'; return; }
   grid.innerHTML = rows.map(p => {
     const thumb = padThumb(p);
     const genders = (p.variants || []).length ? (p.variants || []).map(v => v.gender).filter(Boolean) : (p.pad_gender ? [p.pad_gender] : []);
     return `
     <div class="card">
-      <div class="thumb" onclick="${thumb ? `openImageLightbox('${esc(thumb)}')` : `openPadDetail('${p.id}')`}">${thumb ? `<img loading="lazy" src="${esc(thumb)}">` : '<div class="noimg">Sin imagen</div>'}</div>
+      <div class="thumb" onclick="${thumb ? `openImageLightbox('${esc(thumb)}')` : `openPadDetail('${p.id}')`}">${thumb ? `<img loading="lazy" src="${esc(thumb)}">` : '<div class="noimg">No image</div>'}</div>
       <div class="body" onclick="openPadDetail('${p.id}')">
         <div class="code">${esc(p.code)}</div>
         <div class="name">${esc(p.name || "—")}</div>
@@ -643,44 +643,44 @@ function openPadForm(id) {
   })) : [];
   $("#modal-pad-form-body").innerHTML = `
     <button class="close" onclick="closeAllModals()">×</button>
-    <h2>${p ? "Editar pad" : "Agregar pad"}</h2>
+    <h2>${p ? "Edit Pad" : "Add Pad"}</h2>
     <div class="formgrid">
-      <div><label>Nombre</label><input id="pd-name" value="${p ? esc(p.name) : ""}" placeholder="Ej: Ronde HP"></div>
-      <div><label>Marca</label><input id="pd-brand" value="${p ? esc(p.brand) : "Elastic Interface"}"></div>
-      <div><label>Origen</label>
+      <div><label>Name</label><input id="pd-name" value="${p ? esc(p.name) : ""}" placeholder="e.g. Ronde HP"></div>
+      <div><label>Brand</label><input id="pd-brand" value="${p ? esc(p.brand) : "Elastic Interface"}"></div>
+      <div><label>Origin</label>
         <select id="pd-origin-field">
-          <option value="">— sin indicar —</option>
-          <option value="Doméstico" ${p?.origin === "Doméstico" ? "selected" : ""}>Doméstico</option>
-          <option value="Italiano" ${p?.origin === "Italiano" ? "selected" : ""}>Italiano</option>
+          <option value="">— not specified —</option>
+          <option value="Domestic" ${p?.origin === "Domestic" ? "selected" : ""}>Domestic</option>
+          <option value="Italian" ${p?.origin === "Italian" ? "selected" : ""}>Italian</option>
         </select>
       </div>
-      <div><label>Código de proveedor (si no varía por género)</label><input id="pd-supplier-code" value="${p ? esc(p.supplier_code || "") : ""}" placeholder="Ej: KD0015"></div>
-      <div><label>Género (si el pad no tiene variantes por género)</label>
+      <div><label>Supplier code (if it doesn't vary by gender)</label><input id="pd-supplier-code" value="${p ? esc(p.supplier_code || "") : ""}" placeholder="e.g. KD0015"></div>
+      <div><label>Gender (if the pad has no gender variants)</label>
         <select id="pd-gender">
-          <option value="">— sin indicar —</option>
+          <option value="">— not specified —</option>
           ${PAD_GENDER_OPTIONS.map(g => `<option value="${esc(g)}" ${p?.pad_gender === g ? "selected" : ""}>${esc(g)}</option>`).join("")}
         </select>
       </div>
-      <div><label>Densidad de espuma</label>
+      <div><label>Foam density</label>
         <select id="pd-density">
-          <option value="">— sin indicar —</option>
+          <option value="">— not specified —</option>
           ${PAD_DENSITY_OPTIONS.map(g => `<option value="${esc(g)}" ${p?.pad_density === g ? "selected" : ""}>${esc(g)}</option>`).join("")}
         </select>
       </div>
-      <div><label>Tecnología de espuma</label>
+      <div><label>Foam technology</label>
         <select id="pd-foam">
-          <option value="">— sin indicar —</option>
+          <option value="">— not specified —</option>
           ${PAD_FOAM_OPTIONS.map(g => `<option value="${esc(g)}" ${p?.pad_foam_tech === g ? "selected" : ""}>${esc(g)}</option>`).join("")}
         </select>
       </div>
-      <div><label>Tejido superior (topsheet)</label>
+      <div><label>Topsheet</label>
         <select id="pd-topsheet">
-          <option value="">— sin indicar —</option>
+          <option value="">— not specified —</option>
           ${PAD_TOPSHEET_OPTIONS.map(g => `<option value="${esc(g)}" ${p?.pad_topsheet === g ? "selected" : ""}>${esc(g)}</option>`).join("")}
         </select>
       </div>
-      <div class="full"><label>Uso recomendado</label>
-        <div class="hint" style="margin:0 0 6px">Puedes marcar varios — ej. un pad crossover que sirve para ruta, gravel y MTB a la vez.</div>
+      <div class="full"><label>Recommended use</label>
+        <div class="hint" style="margin:0 0 6px">You can select more than one — e.g. a crossover pad suited for road, gravel and MTB at once.</div>
         <div class="tag-picker" id="pd-usage">
           ${PAD_USAGE_OPTIONS.map(tag => {
             const on = p && (p.pad_usage || []).includes(tag);
@@ -688,20 +688,20 @@ function openPadForm(id) {
           }).join("")}
         </div>
       </div>
-      <div><label>Grosor (mm) — si no varía por género</label><input type="number" id="pd-thickness" min="0" step="0.5" value="${p?.pad_thickness_mm ?? ""}" placeholder="Ej: 8"></div>
-      <div><label>Horas de uso recomendadas</label>
+      <div><label>Thickness (mm) — if it doesn't vary by gender</label><input type="number" id="pd-thickness" min="0" step="0.5" value="${p?.pad_thickness_mm ?? ""}" placeholder="e.g. 8"></div>
+      <div><label>Recommended hours of use</label>
         <select id="pd-hours">
-          <option value="">— sin indicar —</option>
+          <option value="">— not specified —</option>
           ${PAD_HOURS_OPTIONS.map(g => `<option value="${esc(g)}" ${p?.pad_hours === g ? "selected" : ""}>${esc(g)}</option>`).join("")}
         </select>
       </div>
-      <div><label>Método de fijación</label>
+      <div><label>Attachment method</label>
         <select id="pd-attachment">
-          <option value="">— sin indicar —</option>
+          <option value="">— not specified —</option>
           ${PAD_ATTACHMENT_OPTIONS.map(g => `<option value="${esc(g)}" ${p?.pad_attachment === g ? "selected" : ""}>${esc(g)}</option>`).join("")}
         </select>
       </div>
-      <div class="full"><label>Tratamientos</label>
+      <div class="full"><label>Treatments</label>
         <div class="tag-picker" id="pd-treatments">
           ${PAD_TREATMENT_OPTIONS.map(tag => {
             const on = p && (p.pad_treatments || []).includes(tag);
@@ -709,19 +709,19 @@ function openPadForm(id) {
           }).join("")}
         </div>
       </div>
-      <div class="full"><label>Descripción</label><textarea id="pd-desc" rows="3">${p ? esc(p.description) : ""}</textarea></div>
+      <div class="full"><label>Description</label><textarea id="pd-desc" rows="3">${p ? esc(p.description) : ""}</textarea></div>
       <div class="full">
-        <label>Variantes por género</label>
-        <div class="hint" style="margin:0 0 6px">Si este pad viene en versión hombre y mujer (mismo modelo, distinto código de proveedor / grosor / tamaño / foto), agrégalas aquí en vez de crear un pad separado por cada una.</div>
+        <label>Gender variants</label>
+        <div class="hint" style="margin:0 0 6px">If this pad comes in a men's and women's version (same model, different supplier code / thickness / size / photo), add them here instead of creating a separate pad for each.</div>
         <div id="pd-variants"></div>
-        <button type="button" class="btn small" onclick="addVariantRow()">+ Agregar variante de género</button>
+        <button type="button" class="btn small" onclick="addVariantRow()">+ Add Gender Variant</button>
       </div>
     </div>
     <div style="margin-top:18px;display:flex;gap:8px">
-      <button class="btn primary" id="pd-save-btn" onclick="savePad('${p ? p.id : ""}')">Guardar pad</button>
-      <button class="btn" onclick="closeAllModals()">Cancelar</button>
+      <button class="btn primary" id="pd-save-btn" onclick="savePad('${p ? p.id : ""}')">Save Pad</button>
+      <button class="btn" onclick="closeAllModals()">Cancel</button>
     </div>
-    ${p ? `<div class="hint" style="margin-top:10px">Código: <b>${esc(p.code)}</b></div>` : `<div class="hint" style="margin-top:10px">El código se genera automáticamente al guardar.</div>`}
+    ${p ? `<div class="hint" style="margin-top:10px">Code: <b>${esc(p.code)}</b></div>` : `<div class="hint" style="margin-top:10px">The code is generated automatically on save.</div>`}
   `;
   closeAllModals();
   $("#modal-pad-form").classList.add("show");
@@ -732,22 +732,22 @@ function renderVariantRows() {
   if (!el) return;
   el.innerHTML = padVariantRows.map((v, i) => `
     <div class="color-row">
-      <div><label style="margin:0 0 3px">Género *</label>
+      <div><label style="margin:0 0 3px">Gender *</label>
         <select onchange="padVariantRows[${i}].gender=this.value">
-          <option value="">— elegir —</option>
+          <option value="">— choose —</option>
           ${PAD_GENDER_OPTIONS.map(g => `<option value="${esc(g)}" ${v.gender === g ? "selected" : ""}>${esc(g)}</option>`).join("")}
         </select>
       </div>
-      <div><label style="margin:0 0 3px">Código proveedor</label><input value="${esc(v.supplier_code || "")}" placeholder="Ej: KD0015" oninput="padVariantRows[${i}].supplier_code=this.value"></div>
-      <div><label style="margin:0 0 3px">Grosor (mm)</label><input type="number" min="0" step="0.5" value="${v.thickness_mm ?? ""}" oninput="padVariantRows[${i}].thickness_mm=this.value"></div>
-      <div><label style="margin:0 0 3px">Tamaño</label><input value="${esc(v.size_text || "")}" placeholder="Ej: 388×200 mm" oninput="padVariantRows[${i}].size_text=this.value"></div>
+      <div><label style="margin:0 0 3px">Supplier code</label><input value="${esc(v.supplier_code || "")}" placeholder="e.g. KD0015" oninput="padVariantRows[${i}].supplier_code=this.value"></div>
+      <div><label style="margin:0 0 3px">Thickness (mm)</label><input type="number" min="0" step="0.5" value="${v.thickness_mm ?? ""}" oninput="padVariantRows[${i}].thickness_mm=this.value"></div>
+      <div><label style="margin:0 0 3px">Size</label><input value="${esc(v.size_text || "")}" placeholder="e.g. 388×200 mm" oninput="padVariantRows[${i}].size_text=this.value"></div>
       <div>
-        <label style="margin:0 0 3px">Foto (opcional)</label>
+        <label style="margin:0 0 3px">Photo (optional)</label>
         ${v.existingUrl && !v.newFile ? `<div style="display:flex;align-items:center;gap:6px;margin-bottom:4px"><img src="${esc(v.existingUrl)}" style="width:30px;height:30px;object-fit:cover;border-radius:6px"><button type="button" class="btn danger small" style="padding:2px 6px" onclick="padVariantRows[${i}].existingUrl='';renderVariantRows()">×</button></div>` : ""}
         <input type="file" accept="image/*" onchange="stageVariantImage(${i}, this.files[0])">
       </div>
       <button type="button" class="btn danger small" onclick="removeVariantRow(${i})">×</button>
-    </div>`).join("") || '<div class="small">Sin variantes agregadas — si este pad no se divide por género, puedes dejar esto vacío y usar el campo "Género" de arriba.</div>';
+    </div>`).join("") || '<div class="small">No variants added — if this pad isn\'t split by gender, you can leave this empty and use the "Gender" field above.</div>';
 }
 function addVariantRow() {
   padVariantRows.push({ gender: "", supplier_code: "", thickness_mm: "", size_text: "", notes: "", existingUrl: "", newFile: null });
@@ -760,7 +760,7 @@ function stageVariantImage(i, file) {
   renderVariantRows();
 }
 async function savePad(id) {
-  const btn = $("#pd-save-btn"); btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> Guardando…';
+  const btn = $("#pd-save-btn"); btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> Saving…';
   try {
     const thickness = $("#pd-thickness").value;
     const payload = {
@@ -809,13 +809,13 @@ async function savePad(id) {
       });
       if (varErr) throw varErr;
     }
-    toast(`Pad ${code} guardado ✓`);
+    toast(`Pad ${code} saved ✓`);
     closeAllModals();
     await loadPads();
   } catch (e) {
     toast("Error: " + e.message, true);
   } finally {
-    btn.disabled = false; btn.textContent = "Guardar pad";
+    btn.disabled = false; btn.textContent = "Save Pad";
   }
 }
 function openPadDetail(id) {
@@ -827,42 +827,42 @@ function openPadDetail(id) {
     <div class="row-meta">
       ${p.brand ? `<span class="badge mid">${esc(p.brand)}</span>` : ""}
       ${p.origin ? `<span class="badge mid">${esc(p.origin)}</span>` : ""}
-      ${p.supplier_code ? `<span class="badge mid">Prov: ${esc(p.supplier_code)}</span>` : ""}
+      ${p.supplier_code ? `<span class="badge mid">Supplier: ${esc(p.supplier_code)}</span>` : ""}
     </div>
     ${(p.images || []).length ? `<div class="gallery">${p.images.map(u => `<img src="${esc(u)}" onclick="openImageLightbox('${esc(u)}')">`).join("")}</div>` : ""}
     ${p.description ? `<p class="small">${esc(p.description)}</p>` : ""}
     <div class="table-wrap" style="margin-bottom:10px">
       <table>
         <tbody>
-          ${!p.variants.length ? `<tr><td><b>Género</b></td><td>${esc(p.pad_gender || "—")}</td></tr>` : ""}
-          <tr><td><b>Densidad de espuma</b></td><td>${esc(p.pad_density || "—")}</td></tr>
-          <tr><td><b>Tecnología de espuma</b></td><td>${esc(p.pad_foam_tech || "—")}</td></tr>
-          <tr><td><b>Tejido superior</b></td><td>${esc(p.pad_topsheet || "—")}</td></tr>
-          <tr><td><b>Uso recomendado</b></td><td>${(p.pad_usage || []).length ? p.pad_usage.map(esc).join(", ") : "—"}</td></tr>
-          ${!p.variants.length ? `<tr><td><b>Grosor</b></td><td>${p.pad_thickness_mm != null ? esc(String(p.pad_thickness_mm)) + " mm" : "—"}</td></tr>` : ""}
-          <tr><td><b>Horas de uso</b></td><td>${esc(p.pad_hours || "—")}</td></tr>
-          <tr><td><b>Fijación</b></td><td>${esc(p.pad_attachment || "—")}</td></tr>
-          <tr><td><b>Tratamientos</b></td><td>${(p.pad_treatments || []).length ? (p.pad_treatments || []).map(esc).join(", ") : "—"}</td></tr>
+          ${!p.variants.length ? `<tr><td><b>Gender</b></td><td>${esc(p.pad_gender || "—")}</td></tr>` : ""}
+          <tr><td><b>Foam density</b></td><td>${esc(p.pad_density || "—")}</td></tr>
+          <tr><td><b>Foam technology</b></td><td>${esc(p.pad_foam_tech || "—")}</td></tr>
+          <tr><td><b>Topsheet</b></td><td>${esc(p.pad_topsheet || "—")}</td></tr>
+          <tr><td><b>Recommended use</b></td><td>${(p.pad_usage || []).length ? p.pad_usage.map(esc).join(", ") : "—"}</td></tr>
+          ${!p.variants.length ? `<tr><td><b>Thickness</b></td><td>${p.pad_thickness_mm != null ? esc(String(p.pad_thickness_mm)) + " mm" : "—"}</td></tr>` : ""}
+          <tr><td><b>Hours of use</b></td><td>${esc(p.pad_hours || "—")}</td></tr>
+          <tr><td><b>Attachment</b></td><td>${esc(p.pad_attachment || "—")}</td></tr>
+          <tr><td><b>Treatments</b></td><td>${(p.pad_treatments || []).length ? (p.pad_treatments || []).map(esc).join(", ") : "—"}</td></tr>
         </tbody>
       </table>
     </div>
     ${p.variants.length ? `
     <div style="margin-bottom:10px">
-      <div class="small" style="margin-bottom:6px"><b>Variantes por género</b></div>
+      <div class="small" style="margin-bottom:6px"><b>Gender variants</b></div>
       <div style="display:flex;gap:10px;flex-wrap:wrap">
         ${p.variants.map(v => `
           <div style="border:1px solid var(--border);border-radius:10px;padding:10px;min-width:160px">
             ${v.image_url ? `<img src="${esc(v.image_url)}" style="width:100%;max-width:140px;border-radius:8px;cursor:pointer;margin-bottom:6px" onclick="openImageLightbox('${esc(v.image_url)}')">` : ""}
             <div><b>${esc(v.gender || "—")}</b></div>
-            ${v.supplier_code ? `<div class="small">Prov: ${esc(v.supplier_code)}</div>` : ""}
+            ${v.supplier_code ? `<div class="small">Supplier: ${esc(v.supplier_code)}</div>` : ""}
             ${v.thickness_mm != null ? `<div class="small">${esc(String(v.thickness_mm))} mm</div>` : ""}
             ${v.size_text ? `<div class="small">${esc(v.size_text)}</div>` : ""}
           </div>`).join("")}
       </div>
     </div>` : ""}
     <div style="display:flex;gap:8px;margin-top:16px">
-      <button class="btn primary" onclick="closeAllModals();openPadForm('${p.id}')">Editar</button>
-      <button class="btn danger" onclick="deletePad('${p.id}')">Borrar</button>
+      <button class="btn primary" onclick="closeAllModals();openPadForm('${p.id}')">Edit</button>
+      <button class="btn danger" onclick="deletePad('${p.id}')">Delete</button>
     </div>`;
   closeAllModals();
   $("#modal-pad-detail").classList.add("show");
@@ -870,32 +870,32 @@ function openPadDetail(id) {
 async function deletePad(id) {
   const p = pads.find(x => x.id === id);
   if (!p) return;
-  if (!confirm(`¿Borrar el pad ${p.code}? Se desvinculará de las zonas de producto que lo usen (esas zonas quedan sin pad asignado).`)) return;
+  if (!confirm(`Delete pad ${p.code}? It will be unlinked from any product zones using it (those zones will be left without an assigned pad).`)) return;
   try {
     for (const url of p.images) await removeStorageObject(BUCKET_PADS, url);
     for (const v of p.variants) if (v.image_url) await removeStorageObject(BUCKET_PADS, v.image_url);
     const { error } = await sb.from("topstone_pads").delete().eq("id", id);
     if (error) throw error;
-    toast("Pad borrado");
+    toast("Pad deleted");
     closeAllModals();
     await loadPads();
   } catch (e) { toast("Error: " + e.message, true); }
 }
 
 // =====================================================================
-// EYEWEAR (Anteojos) — peer catalog to Pads: model with color/lens variants
+// EYEWEAR — peer catalog to Pads: model with color/lens variants
 // inside, each variant carrying its own cost/SRP price and photo. Used
 // internally to build supplier orders (see ORDER BUILDER below).
 // =====================================================================
 async function loadEyewear() {
   const grid = $("#ey-grid");
-  if (grid) grid.innerHTML = '<div class="empty">Cargando anteojos…</div>';
+  if (grid) grid.innerHTML = '<div class="empty">Loading eyewear…</div>';
   const { data, error } = await sb.from("topstone_eyewear").select("*").order("code");
-  if (error) { toast("Error cargando anteojos: " + error.message, true); return; }
+  if (error) { toast("Error loading eyewear: " + error.message, true); return; }
   const { data: idata, error: ierr } = await sb.from("topstone_eyewear_images").select("*").order("sort_order");
-  if (ierr) { toast("Error cargando fotos de anteojos: " + ierr.message, true); return; }
+  if (ierr) { toast("Error loading eyewear photos: " + ierr.message, true); return; }
   const { data: vdata, error: verr } = await sb.from("topstone_eyewear_variants").select("*").order("sort_order");
-  if (verr) { toast("Error cargando variantes de anteojos: " + verr.message, true); return; }
+  if (verr) { toast("Error loading eyewear variants: " + verr.message, true); return; }
   const imgMap = {};
   (idata || []).forEach(row => { (imgMap[row.eyewear_id] = imgMap[row.eyewear_id] || []).push(row.url); });
   const varMap = {};
@@ -909,7 +909,7 @@ function populateEyewearSeriesFilter() {
   if (!sel) return;
   const current = sel.value;
   const series = [...new Set(eyewear.map(e => e.series).filter(Boolean))].sort();
-  sel.innerHTML = '<option value="">Toda serie</option>' + series.map(s => `<option value="${esc(s)}">${esc(s)}</option>`).join("");
+  sel.innerHTML = '<option value="">All series</option>' + series.map(s => `<option value="${esc(s)}">${esc(s)}</option>`).join("");
   sel.value = current;
 }
 function eyewearThumb(e) {
@@ -928,22 +928,22 @@ function renderEyewear() {
     const hay = [e.code, e.name, e.series, e.brand, ...(e.variants || []).map(v => v.variant_code + " " + v.spec_text)].join(" ").toLowerCase();
     return hay.includes(q);
   });
-  if (!rows.length) { grid.innerHTML = '<div class="empty">Sin anteojos todavía. Crea el primero con "+ Agregar modelo".</div>'; return; }
+  if (!rows.length) { grid.innerHTML = '<div class="empty">No eyewear yet. Create the first one with "+ Add Model".</div>'; return; }
   grid.innerHTML = rows.map(e => {
     const thumb = eyewearThumb(e);
     const costs = (e.variants || []).map(v => v.cost_price).filter(v => v != null);
     const priceRange = costs.length ? (Math.min(...costs) === Math.max(...costs) ? `$${esc(String(Math.min(...costs)))}` : `$${esc(String(Math.min(...costs)))}–$${esc(String(Math.max(...costs)))}`) : "—";
     return `
     <div class="card">
-      <div class="thumb" onclick="${thumb ? `openImageLightbox('${esc(thumb)}')` : `openEyewearDetail('${e.id}')`}">${thumb ? `<img loading="lazy" src="${esc(thumb)}">` : '<div class="noimg">Sin imagen</div>'}</div>
+      <div class="thumb" onclick="${thumb ? `openImageLightbox('${esc(thumb)}')` : `openEyewearDetail('${e.id}')`}">${thumb ? `<img loading="lazy" src="${esc(thumb)}">` : '<div class="noimg">No image</div>'}</div>
       <div class="body" onclick="openEyewearDetail('${e.id}')">
         <div class="code">${esc(e.code)}</div>
         <div class="name">${esc(e.name || "—")}</div>
         <div class="row-meta">
           ${e.series ? `<span class="badge mid">${esc(e.series)}</span>` : ""}
-          <span class="badge mid">${(e.variants || []).length} variante${(e.variants || []).length === 1 ? "" : "s"}</span>
+          <span class="badge mid">${(e.variants || []).length} variant${(e.variants || []).length === 1 ? "" : "s"}</span>
         </div>
-        <div class="small">Costo: ${priceRange}</div>
+        <div class="small">Cost: ${priceRange}</div>
       </div>
     </div>`;
   }).join("");
@@ -958,26 +958,26 @@ function openEyewearForm(id) {
   })) : [];
   $("#modal-eyewear-form-body").innerHTML = `
     <button class="close" onclick="closeAllModals()">×</button>
-    <h2>${e ? "Editar modelo" : "Agregar modelo"}</h2>
+    <h2>${e ? "Edit Model" : "Add Model"}</h2>
     <div class="formgrid">
-      <div><label>Modelo</label><input id="ey-name" value="${e ? esc(e.name) : ""}" placeholder="Ej: Lumina"></div>
-      <div><label>Serie</label><input id="ey-series-field" value="${e ? esc(e.series) : ""}" placeholder="Ej: CYCLING, Running, Youth…" list="ey-series-list">
+      <div><label>Model</label><input id="ey-name" value="${e ? esc(e.name) : ""}" placeholder="e.g. Lumina"></div>
+      <div><label>Series</label><input id="ey-series-field" value="${e ? esc(e.series) : ""}" placeholder="e.g. CYCLING, Running, Youth…" list="ey-series-list">
         <datalist id="ey-series-list">${[...new Set(eyewear.map(x => x.series).filter(Boolean))].map(s => `<option value="${esc(s)}">`).join("")}</datalist>
       </div>
-      <div><label>Marca</label><input id="ey-brand" value="${e ? esc(e.brand) : "NSVE"}"></div>
-      <div class="full"><label>Descripción</label><textarea id="ey-desc" rows="2">${e ? esc(e.description) : ""}</textarea></div>
+      <div><label>Brand</label><input id="ey-brand" value="${e ? esc(e.brand) : "NSVE"}"></div>
+      <div class="full"><label>Description</label><textarea id="ey-desc" rows="2">${e ? esc(e.description) : ""}</textarea></div>
       <div class="full">
-        <label>Variantes (color / lente)</label>
-        <div class="hint" style="margin:0 0 6px">Cada colorway del modelo con su propio código de proveedor, especificación, precio costo, SRP y foto.</div>
+        <label>Variants (color / lens)</label>
+        <div class="hint" style="margin:0 0 6px">Each colorway of the model with its own supplier code, specification, cost price, SRP and photo.</div>
         <div id="ey-variants"></div>
-        <button type="button" class="btn small" onclick="addEyVariantRow()">+ Agregar variante</button>
+        <button type="button" class="btn small" onclick="addEyVariantRow()">+ Add Variant</button>
       </div>
     </div>
     <div style="margin-top:18px;display:flex;gap:8px">
-      <button class="btn primary" id="ey-save-btn" onclick="saveEyewear('${e ? e.id : ""}')">Guardar modelo</button>
-      <button class="btn" onclick="closeAllModals()">Cancelar</button>
+      <button class="btn primary" id="ey-save-btn" onclick="saveEyewear('${e ? e.id : ""}')">Save Model</button>
+      <button class="btn" onclick="closeAllModals()">Cancel</button>
     </div>
-    ${e ? `<div class="hint" style="margin-top:10px">Código: <b>${esc(e.code)}</b></div>` : `<div class="hint" style="margin-top:10px">El código se genera automáticamente al guardar.</div>`}
+    ${e ? `<div class="hint" style="margin-top:10px">Code: <b>${esc(e.code)}</b></div>` : `<div class="hint" style="margin-top:10px">The code is generated automatically on save.</div>`}
   `;
   closeAllModals();
   $("#modal-eyewear-form").classList.add("show");
@@ -988,17 +988,17 @@ function renderEyVariantRows() {
   if (!el) return;
   el.innerHTML = eyVariantRows.map((v, i) => `
     <div class="color-row" style="grid-template-columns:1.2fr 2fr .8fr .8fr auto auto">
-      <div><label style="margin:0 0 3px">Código proveedor *</label><input value="${esc(v.variant_code || "")}" placeholder="Ej: XS60011|TT/PK" oninput="eyVariantRows[${i}].variant_code=this.value"></div>
-      <div><label style="margin:0 0 3px">Especificación</label><input value="${esc(v.spec_text || "")}" placeholder="Color marco / lente, tratamiento…" oninput="eyVariantRows[${i}].spec_text=this.value"></div>
-      <div><label style="margin:0 0 3px">Precio costo</label><input type="number" min="0" step="0.01" value="${v.cost_price ?? ""}" oninput="eyVariantRows[${i}].cost_price=this.value"></div>
+      <div><label style="margin:0 0 3px">Supplier code *</label><input value="${esc(v.variant_code || "")}" placeholder="e.g. XS60011|TT/PK" oninput="eyVariantRows[${i}].variant_code=this.value"></div>
+      <div><label style="margin:0 0 3px">Specification</label><input value="${esc(v.spec_text || "")}" placeholder="Frame / lens color, coating…" oninput="eyVariantRows[${i}].spec_text=this.value"></div>
+      <div><label style="margin:0 0 3px">Cost price</label><input type="number" min="0" step="0.01" value="${v.cost_price ?? ""}" oninput="eyVariantRows[${i}].cost_price=this.value"></div>
       <div><label style="margin:0 0 3px">SRP</label><input type="number" min="0" step="0.01" value="${v.srp_price ?? ""}" oninput="eyVariantRows[${i}].srp_price=this.value"></div>
       <div>
-        <label style="margin:0 0 3px">Foto</label>
+        <label style="margin:0 0 3px">Photo</label>
         ${v.existingUrl && !v.newFile ? `<div style="display:flex;align-items:center;gap:6px;margin-bottom:4px"><img src="${esc(v.existingUrl)}" style="width:30px;height:30px;object-fit:cover;border-radius:6px"><button type="button" class="btn danger small" style="padding:2px 6px" onclick="eyVariantRows[${i}].existingUrl='';renderEyVariantRows()">×</button></div>` : ""}
         <input type="file" accept="image/*" onchange="stageEyVariantImage(${i}, this.files[0])">
       </div>
       <button type="button" class="btn danger small" onclick="removeEyVariantRow(${i})">×</button>
-    </div>`).join("") || '<div class="small">Sin variantes agregadas — agrega al menos un colorway.</div>';
+    </div>`).join("") || '<div class="small">No variants added — add at least one colorway.</div>';
 }
 function addEyVariantRow() {
   eyVariantRows.push({ variant_code: "", spec_text: "", cost_price: "", srp_price: "", existingUrl: "", newFile: null });
@@ -1011,7 +1011,7 @@ function stageEyVariantImage(i, file) {
   renderEyVariantRows();
 }
 async function saveEyewear(id) {
-  const btn = $("#ey-save-btn"); btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> Guardando…';
+  const btn = $("#ey-save-btn"); btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> Saving…';
   try {
     const payload = {
       name: $("#ey-name").value.trim(),
@@ -1049,13 +1049,13 @@ async function saveEyewear(id) {
       });
       if (varErr) throw varErr;
     }
-    toast(`Modelo ${code} guardado ✓`);
+    toast(`Model ${code} saved ✓`);
     closeAllModals();
     await loadEyewear();
   } catch (e2) {
     toast("Error: " + e2.message, true);
   } finally {
-    btn.disabled = false; btn.textContent = "Guardar modelo";
+    btn.disabled = false; btn.textContent = "Save Model";
   }
 }
 function openEyewearDetail(id) {
@@ -1063,7 +1063,7 @@ function openEyewearDetail(id) {
   if (!e) return;
   $("#modal-eyewear-detail-body").innerHTML = `
     <button class="close" onclick="closeAllModals()">×</button>
-    <h2>${esc(e.code)} <span style="color:var(--muted);font-weight:400">— ${esc(e.name || "Modelo")}</span></h2>
+    <h2>${esc(e.code)} <span style="color:var(--muted);font-weight:400">— ${esc(e.name || "Model")}</span></h2>
     <div class="row-meta">
       ${e.series ? `<span class="badge mid">${esc(e.series)}</span>` : ""}
       ${e.brand ? `<span class="badge mid">${esc(e.brand)}</span>` : ""}
@@ -1071,25 +1071,25 @@ function openEyewearDetail(id) {
     ${(e.images || []).length ? `<div class="gallery">${e.images.map(u => `<img src="${esc(u)}" onclick="openImageLightbox('${esc(u)}')">`).join("")}</div>` : ""}
     ${e.description ? `<p class="small">${esc(e.description)}</p>` : ""}
     <div style="margin-bottom:10px">
-      <div class="small" style="margin-bottom:6px"><b>Variantes (${(e.variants || []).length})</b> · <a href="#" onclick="closeAllModals();openOrderBuilder();return false">🧾 Ver pedido completo</a></div>
+      <div class="small" style="margin-bottom:6px"><b>Variants (${(e.variants || []).length})</b> · <a href="#" onclick="closeAllModals();openOrderBuilder();return false">🧾 View Full Order</a></div>
       <div style="display:flex;gap:10px;flex-wrap:wrap">
         ${(e.variants || []).map(v => { const it = orderItems[v.id]; return `
           <div style="border:1px solid var(--border);border-radius:10px;padding:10px;min-width:170px">
             ${v.image_url ? `<img src="${esc(v.image_url)}" style="width:100%;max-width:150px;border-radius:8px;cursor:pointer;margin-bottom:6px" onclick="openImageLightbox('${esc(v.image_url)}')">` : ""}
             <div><b>${esc(v.variant_code || "—")}</b></div>
             ${v.spec_text ? `<div class="small">${esc(v.spec_text)}</div>` : ""}
-            <div class="small">Costo: ${v.cost_price != null ? "$" + esc(String(v.cost_price)) : "—"} · SRP: ${v.srp_price != null ? "$" + esc(String(v.srp_price)) : "—"}</div>
+            <div class="small">Cost: ${v.cost_price != null ? "$" + esc(String(v.cost_price)) : "—"} · SRP: ${v.srp_price != null ? "$" + esc(String(v.srp_price)) : "—"}</div>
             <div style="margin-top:8px;display:flex;gap:6px">
-              <input type="number" min="0" step="1" placeholder="Cant." value="${it ? it.qty : ""}" style="width:64px" oninput="setOrderItemQty('${v.id}', this.value)">
-              <input type="text" placeholder="Nota (opcional)" value="${it ? esc(it.note || "") : ""}" style="flex:1;min-width:0" oninput="setOrderItemNote('${v.id}', this.value)">
+              <input type="number" min="0" step="1" placeholder="Qty" value="${it ? it.qty : ""}" style="width:64px" oninput="setOrderItemQty('${v.id}', this.value)">
+              <input type="text" placeholder="Note (optional)" value="${it ? esc(it.note || "") : ""}" style="flex:1;min-width:0" oninput="setOrderItemNote('${v.id}', this.value)">
             </div>
-            <div class="small" id="oi-status-${v.id}" style="margin-top:4px;color:var(--muted)">${it && it.qty > 0 ? `En el pedido: ${it.qty}` : ""}</div>
+            <div class="small" id="oi-status-${v.id}" style="margin-top:4px;color:var(--muted)">${it && it.qty > 0 ? `In order: ${it.qty}` : ""}</div>
           </div>`; }).join("")}
       </div>
     </div>
     <div style="display:flex;gap:8px;margin-top:16px">
-      <button class="btn primary" onclick="closeAllModals();openEyewearForm('${e.id}')">Editar</button>
-      <button class="btn danger" onclick="deleteEyewear('${e.id}')">Borrar</button>
+      <button class="btn primary" onclick="closeAllModals();openEyewearForm('${e.id}')">Edit</button>
+      <button class="btn danger" onclick="deleteEyewear('${e.id}')">Delete</button>
     </div>`;
   closeAllModals();
   $("#modal-eyewear-detail").classList.add("show");
@@ -1097,50 +1097,50 @@ function openEyewearDetail(id) {
 async function deleteEyewear(id) {
   const e = eyewear.find(x => x.id === id);
   if (!e) return;
-  if (!confirm(`¿Borrar el modelo ${e.code}? Se borrarán todas sus variantes y fotos.`)) return;
+  if (!confirm(`Delete model ${e.code}? All its variants and photos will be deleted.`)) return;
   try {
     for (const url of e.images) await removeStorageObject(BUCKET_EYEWEAR, url);
     for (const v of e.variants) if (v.image_url) await removeStorageObject(BUCKET_EYEWEAR, v.image_url);
     const { error } = await sb.from("topstone_eyewear").delete().eq("id", id);
     if (error) throw error;
-    toast("Modelo borrado");
+    toast("Model deleted");
     closeAllModals();
     await loadEyewear();
   } catch (err) { toast("Error: " + err.message, true); }
 }
 
 // =====================================================================
-// COMPANY PROFILE — editable header used on order (pedido) XLS exports
+// COMPANY PROFILE — editable header used on order XLS exports
 // =====================================================================
 async function loadCompanyProfile() {
   const { data, error } = await sb.from("topstone_company_profile").select("*").eq("id", "default").maybeSingle();
-  if (error) { toast("Error cargando datos de empresa: " + error.message, true); return; }
+  if (error) { toast("Error loading company info: " + error.message, true); return; }
   companyProfile = data || { id: "default", company_name: "", tax_id: "", address: "", phone: "", email: "", contact_name: "", notes: "" };
 }
 function openCompanyProfileForm() {
   const c = companyProfile || {};
   $("#modal-company-profile-body").innerHTML = `
     <button class="close" onclick="closeAllModals()">×</button>
-    <h2>Datos de la empresa</h2>
-    <div class="hint" style="margin-bottom:10px">Este encabezado se usa al generar el XLS de pedidos.</div>
+    <h2>Company Info</h2>
+    <div class="hint" style="margin-bottom:10px">This header is used when generating the order XLS.</div>
     <div class="formgrid">
-      <div class="full"><label>Nombre de la empresa</label><input id="cp-name" value="${esc(c.company_name || "")}"></div>
+      <div class="full"><label>Company name</label><input id="cp-name" value="${esc(c.company_name || "")}"></div>
       <div><label>RFC / Tax ID</label><input id="cp-tax" value="${esc(c.tax_id || "")}"></div>
-      <div><label>Teléfono</label><input id="cp-phone" value="${esc(c.phone || "")}"></div>
-      <div class="full"><label>Dirección</label><input id="cp-address" value="${esc(c.address || "")}"></div>
+      <div><label>Phone</label><input id="cp-phone" value="${esc(c.phone || "")}"></div>
+      <div class="full"><label>Address</label><input id="cp-address" value="${esc(c.address || "")}"></div>
       <div><label>Email</label><input id="cp-email" value="${esc(c.email || "")}"></div>
-      <div><label>Persona de contacto</label><input id="cp-contact" value="${esc(c.contact_name || "")}"></div>
-      <div class="full"><label>Notas</label><textarea id="cp-notes" rows="2">${esc(c.notes || "")}</textarea></div>
+      <div><label>Contact person</label><input id="cp-contact" value="${esc(c.contact_name || "")}"></div>
+      <div class="full"><label>Notes</label><textarea id="cp-notes" rows="2">${esc(c.notes || "")}</textarea></div>
     </div>
     <div style="margin-top:18px;display:flex;gap:8px">
-      <button class="btn primary" id="cp-save-btn" onclick="saveCompanyProfile()">Guardar</button>
-      <button class="btn" onclick="closeAllModals()">Cancelar</button>
+      <button class="btn primary" id="cp-save-btn" onclick="saveCompanyProfile()">Save</button>
+      <button class="btn" onclick="closeAllModals()">Cancel</button>
     </div>`;
   closeAllModals();
   $("#modal-company-profile").classList.add("show");
 }
 async function saveCompanyProfile() {
-  const btn = $("#cp-save-btn"); btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> Guardando…';
+  const btn = $("#cp-save-btn"); btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> Saving…';
   try {
     const payload = {
       id: "default",
@@ -1155,24 +1155,24 @@ async function saveCompanyProfile() {
     const { error } = await sb.from("topstone_company_profile").upsert(payload);
     if (error) throw error;
     companyProfile = payload;
-    toast("Datos de la empresa guardados ✓");
+    toast("Company info saved ✓");
     closeAllModals();
   } catch (e) {
     toast("Error: " + e.message, true);
   } finally {
-    btn.disabled = false; btn.textContent = "Guardar";
+    btn.disabled = false; btn.textContent = "Save";
   }
 }
 
 // =====================================================================
 // ORDER BUILDER — one continuous, searchable list of every model/variant,
-// each row with its own cantidad + nota inputs wired directly to the cart
+// each row with its own qty + note inputs wired directly to the cart
 // (orderItems) — editing a row updates the cart instantly, no separate
-// add dialog or screen to leave and come back to. The same cantidad/nota
+// add dialog or screen to leave and come back to. The same qty/note
 // inputs also appear inline on each variant inside the eyewear detail view
 // (openEyewearDetail), sharing the same setOrderItemQty/setOrderItemNote
 // functions, so adding from there updates the same cart live. Export the
-// cart (rows with cantidad > 0) as a supplier-order XLS.
+// cart (rows with qty > 0) as a supplier-order XLS.
 // =====================================================================
 let orderItems = {}; // variant_id -> { qty, note }
 
@@ -1187,17 +1187,17 @@ function variantById(variantId) {
 function openOrderBuilder() {
   $("#modal-order-builder-body").innerHTML = `
     <button class="close" onclick="closeAllModals()">×</button>
-    <h2>Generar pedido</h2>
-    <div class="hint" style="margin-bottom:10px">Indica cantidad (y nota, opcional) junto a cada modelo/variante — queda agregado al pedido al instante. El encabezado usa los <a href="#" onclick="closeAllModals();openCompanyProfileForm();return false">datos de la empresa</a>.</div>
+    <h2>Generate Order</h2>
+    <div class="hint" style="margin-bottom:10px">Enter a quantity (and an optional note) next to each model/variant — it's added to the order instantly. The header uses the <a href="#" onclick="closeAllModals();openCompanyProfileForm();return false">company info</a>.</div>
     <div class="formgrid" style="margin-bottom:10px">
-      <div><label>Fecha del pedido</label><input type="date" id="ob-date" value="${new Date().toISOString().slice(0, 10)}"></div>
+      <div><label>Order date</label><input type="date" id="ob-date" value="${new Date().toISOString().slice(0, 10)}"></div>
     </div>
-    <input id="ob-search" placeholder="Buscar código, modelo, variante…" style="margin-bottom:10px" oninput="renderOrderList()">
+    <input id="ob-search" placeholder="Search code, model, variant…" style="margin-bottom:10px" oninput="renderOrderList()">
     <div id="ob-list" style="display:flex;flex-direction:column;gap:8px;max-height:430px;overflow:auto;margin-bottom:10px"></div>
     <div style="display:flex;justify-content:flex-end;margin:10px 0;font-size:16px"><b>Total: <span id="ob-total">$0.00</span></b></div>
     <div style="display:flex;gap:8px">
-      <button class="btn primary" onclick="exportOrderXLS()">⬇ Descargar XLS</button>
-      <button class="btn" onclick="closeAllModals()">Cerrar</button>
+      <button class="btn primary" onclick="exportOrderXLS()">⬇ Download XLS</button>
+      <button class="btn" onclick="closeAllModals()">Close</button>
     </div>`;
   closeAllModals();
   $("#modal-order-builder").classList.add("show");
@@ -1217,7 +1217,7 @@ function renderOrderList() {
         const hay = `${e.code || ""} ${e.name || ""} ${e.series || ""} ${v.variant_code || ""} ${v.spec_text || ""}`.toLowerCase();
         if (!hay.includes(q)) return;
       } else if (qty <= 0) {
-        return; // sin búsqueda activa: solo mostramos lo que ya está en el pedido
+        return; // no active search: only show what's already in the order
       }
       rows.push(`
         <div style="display:flex;align-items:center;gap:10px;border:1px solid var(--border);border-radius:10px;padding:8px 10px;flex-wrap:wrap">
@@ -1227,16 +1227,16 @@ function renderOrderList() {
             <div class="small" style="color:var(--muted)">${esc(e.series || "")}${v.spec_text ? " · " + esc(v.spec_text) : ""}</div>
           </div>
           <div class="small" style="width:56px;flex:none">${v.cost_price != null ? "$" + esc(String(v.cost_price)) : "—"}</div>
-          <input type="number" min="0" step="1" placeholder="Cant." value="${qty || ""}" style="width:64px;flex:none" oninput="setOrderItemQty('${v.id}', this.value)">
-          <input type="text" placeholder="Nota" value="${esc(note)}" style="width:150px;flex:none" oninput="setOrderItemNote('${v.id}', this.value)">
+          <input type="number" min="0" step="1" placeholder="Qty" value="${qty || ""}" style="width:64px;flex:none" oninput="setOrderItemQty('${v.id}', this.value)">
+          <input type="text" placeholder="Note" value="${esc(note)}" style="width:150px;flex:none" oninput="setOrderItemNote('${v.id}', this.value)">
           <div class="small ob-subtotal" data-variant="${v.id}" style="width:66px;flex:none;text-align:right">${money(qty * (v.cost_price || 0))}</div>
-          <button class="btn small" style="flex:none" onclick="clearOrderItem('${v.id}')" title="Quitar del pedido">✕</button>
+          <button class="btn small" style="flex:none" onclick="clearOrderItem('${v.id}')" title="Remove from order">✕</button>
         </div>`);
     });
   });
   list.innerHTML = rows.join("") || (q
-    ? '<div class="empty">Sin resultados.</div>'
-    : '<div class="empty">Todavía no agregaste modelos. Usa el buscador para encontrar uno y ponerle cantidad.</div>');
+    ? '<div class="empty">No results.</div>'
+    : '<div class="empty">You haven\'t added any models yet. Use the search box to find one and set a quantity.</div>');
   updateOrderTotal();
 }
 function money(n) { return "$" + (Math.round(n * 100) / 100).toFixed(2); }
@@ -1274,7 +1274,7 @@ function refreshOrderUI(variantId) {
   const cell = document.querySelector(`.ob-subtotal[data-variant="${variantId}"]`);
   if (cell && v) cell.textContent = money(qty * (v.cost_price || 0));
   const status = document.getElementById(`oi-status-${variantId}`);
-  if (status) status.textContent = qty > 0 ? `En el pedido: ${qty}` : "";
+  if (status) status.textContent = qty > 0 ? `In order: ${qty}` : "";
   updateOrderTotal();
 }
 
@@ -1286,31 +1286,31 @@ function exportOrderXLS() {
     const it = orderItems[id];
     if ((it.qty || 0) > 0) items.push({ series: v._model.series, model: v._model.name, code: v.variant_code, spec: v.spec_text, cost: v.cost_price || 0, qty: it.qty, note: it.note || "", subtotal: it.qty * (v.cost_price || 0) });
   });
-  if (!items.length) { toast("Agrega al menos un modelo al pedido", true); return; }
+  if (!items.length) { toast("Add at least one model to the order", true); return; }
   const c = companyProfile || {};
   const dateVal = $("#ob-date") ? $("#ob-date").value : new Date().toISOString().slice(0, 10);
   const aoa = [];
-  aoa.push([c.company_name || "(sin nombre de empresa — configúralo en 'Datos de la empresa')"]);
+  aoa.push([c.company_name || "(no company name — set it up in 'Company Info')"]);
   if (c.tax_id) aoa.push(["RFC / Tax ID:", c.tax_id]);
-  if (c.address) aoa.push(["Dirección:", c.address]);
-  if (c.phone) aoa.push(["Teléfono:", c.phone]);
+  if (c.address) aoa.push(["Address:", c.address]);
+  if (c.phone) aoa.push(["Phone:", c.phone]);
   if (c.email) aoa.push(["Email:", c.email]);
-  if (c.contact_name) aoa.push(["Contacto:", c.contact_name]);
-  aoa.push(["Fecha del pedido:", dateVal]);
+  if (c.contact_name) aoa.push(["Contact:", c.contact_name]);
+  aoa.push(["Order date:", dateVal]);
   aoa.push([]);
-  aoa.push(["Serie", "Modelo", "Código variante", "Especificación", "Precio costo", "Cantidad", "Nota", "Subtotal"]);
+  aoa.push(["Series", "Model", "Variant Code", "Specification", "Cost Price", "Quantity", "Note", "Subtotal"]);
   items.forEach(it => aoa.push([it.series, it.model, it.code, it.spec, it.cost, it.qty, it.note, it.subtotal]));
   aoa.push([]);
   const grandTotal = items.reduce((s, it) => s + it.subtotal, 0);
   const totalUnits = items.reduce((s, it) => s + it.qty, 0);
-  aoa.push(["", "", "", "", "Total unidades:", totalUnits, "", ""]);
+  aoa.push(["", "", "", "", "Total units:", totalUnits, "", ""]);
   aoa.push(["", "", "", "", "TOTAL:", "", "", grandTotal]);
   const ws = XLSX.utils.aoa_to_sheet(aoa);
   ws["!cols"] = [{ wch: 14 }, { wch: 16 }, { wch: 20 }, { wch: 40 }, { wch: 12 }, { wch: 10 }, { wch: 24 }, { wch: 12 }];
   const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, "Pedido");
-  XLSX.writeFile(wb, `pedido_anteojos_${dateVal}.xlsx`);
-  toast("XLS generado ✓");
+  XLSX.utils.book_append_sheet(wb, ws, "Order");
+  XLSX.writeFile(wb, `eyewear_order_${dateVal}.xlsx`);
+  toast("XLS generated ✓");
 }
 
 // =====================================================================
@@ -1318,7 +1318,7 @@ function exportOrderXLS() {
 // =====================================================================
 async function loadClients() {
   const { data, error } = await sb.from("topstone_clients").select("*").order("name");
-  if (error) { toast("Error cargando clientes: " + error.message, true); return; }
+  if (error) { toast("Error loading clients: " + error.message, true); return; }
   clients = data || [];
   renderClientSelect();
   renderClients();
@@ -1327,14 +1327,14 @@ function renderClientSelect() {
   const sel = $("#p-client");
   if (!sel) return;
   const current = sel.value;
-  sel.innerHTML = '<option value="">Todo cliente</option>' + clients.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join("");
+  sel.innerHTML = '<option value="">All clients</option>' + clients.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join("");
   sel.value = current;
 }
 function renderClients() {
   const q = ($("#c-search").value || "").toLowerCase();
   let rows = clients.filter(c => !q || (c.name + " " + c.email + " " + c.code).toLowerCase().includes(q));
   const body = $("#client-rows");
-  if (!rows.length) { body.innerHTML = '<tr><td colspan="7" class="empty">Sin clientes todavía.</td></tr>'; return; }
+  if (!rows.length) { body.innerHTML = '<tr><td colspan="7" class="empty">No clients yet.</td></tr>'; return; }
   body.innerHTML = rows.map(c => {
     const n = products.filter(p => p.client_id === c.id).length;
     return `<tr>
@@ -1345,8 +1345,8 @@ function renderClients() {
       <td>${esc(c.phone || "—")}</td>
       <td>${n}</td>
       <td style="display:flex;gap:6px">
-        <button class="btn small" onclick="openClientForm('${c.id}')">Editar</button>
-        <button class="btn danger small" onclick="deleteClient('${c.id}')">Borrar</button>
+        <button class="btn small" onclick="openClientForm('${c.id}')">Edit</button>
+        <button class="btn danger small" onclick="deleteClient('${c.id}')">Delete</button>
       </td>
     </tr>`;
   }).join("");
@@ -1355,22 +1355,22 @@ function openClientForm(id) {
   const c = id ? clients.find(x => x.id === id) : null;
   $("#modal-client-form-body").innerHTML = `
     <button class="close" onclick="closeAllModals()">×</button>
-    <h2>${c ? "Editar cliente" : "Agregar cliente"}</h2>
-    <label>Nombre *</label><input id="cf-name" value="${c ? esc(c.name) : ""}">
-    <label>Contacto</label><input id="cf-contact" value="${c ? esc(c.contact_name) : ""}">
+    <h2>${c ? "Edit Client" : "Add Client"}</h2>
+    <label>Name *</label><input id="cf-name" value="${c ? esc(c.name) : ""}">
+    <label>Contact</label><input id="cf-contact" value="${c ? esc(c.contact_name) : ""}">
     <label>Email</label><input id="cf-email" value="${c ? esc(c.email) : ""}">
-    <label>Teléfono</label><input id="cf-phone" value="${c ? esc(c.phone) : ""}">
-    <label>Notas</label><textarea id="cf-notes" rows="3">${c ? esc(c.notes) : ""}</textarea>
+    <label>Phone</label><input id="cf-phone" value="${c ? esc(c.phone) : ""}">
+    <label>Notes</label><textarea id="cf-notes" rows="3">${c ? esc(c.notes) : ""}</textarea>
     <div style="margin-top:16px;display:flex;gap:8px">
-      <button class="btn primary" id="cf-save-btn" onclick="saveClient('${c ? c.id : ""}')">Guardar</button>
-      <button class="btn" onclick="closeAllModals()">Cancelar</button>
+      <button class="btn primary" id="cf-save-btn" onclick="saveClient('${c ? c.id : ""}')">Save</button>
+      <button class="btn" onclick="closeAllModals()">Cancel</button>
     </div>`;
   closeAllModals();
   $("#modal-client-form").classList.add("show");
 }
 async function saveClient(id) {
   const name = $("#cf-name").value.trim();
-  if (!name) { toast("El nombre es obligatorio", true); return; }
+  if (!name) { toast("Name is required", true); return; }
   const btn = $("#cf-save-btn"); btn.disabled = true;
   try {
     const payload = {
@@ -1393,7 +1393,7 @@ async function saveClient(id) {
       newClientId = data.id;
     }
     window.__lastCreatedClientId = newClientId;
-    toast("Cliente guardado ✓");
+    toast("Client saved ✓");
     closeAllModals();
     await loadClients();
   } catch (e) { toast("Error: " + e.message, true); }
@@ -1402,10 +1402,10 @@ async function saveClient(id) {
 async function deleteClient(id) {
   const c = clients.find(x => x.id === id);
   if (!c) return;
-  if (!confirm(`¿Borrar el cliente ${c.name}? Los productos ligados quedarán sin cliente asignado.`)) return;
+  if (!confirm(`Delete client ${c.name}? Linked products will be left without an assigned client.`)) return;
   const { error } = await sb.from("topstone_clients").delete().eq("id", id);
   if (error) { toast("Error: " + error.message, true); return; }
-  toast("Cliente borrado");
+  toast("Client deleted");
   await loadClients();
   await loadProducts();
 }
@@ -1414,9 +1414,9 @@ async function deleteClient(id) {
 // PRODUCTS
 // =====================================================================
 async function loadProducts() {
-  $("#product-rows").innerHTML = '<tr><td colspan="9" class="empty">Cargando productos…</td></tr>';
+  $("#product-rows").innerHTML = '<tr><td colspan="9" class="empty">Loading products…</td></tr>';
   const { data, error } = await sb.from("topstone_products").select("*").order("created_at", { ascending: false });
-  if (error) { toast("Error cargando productos: " + error.message, true); return; }
+  if (error) { toast("Error loading products: " + error.message, true); return; }
   const { data: zones } = await sb.from("topstone_product_fabric_zones").select("product_id");
   const { data: sizes } = await sb.from("topstone_product_sizes").select("product_id, quantity");
   const { data: files } = await sb.from("topstone_product_files").select("product_id");
@@ -1438,7 +1438,7 @@ async function loadProducts() {
 function renderProductTypeSelect() {
   const sel = $("#p-type");
   if (sel.options.length <= 1) {
-    sel.innerHTML = '<option value="">Todo tipo</option>' + PRODUCT_TYPES.map(t => `<option value="${t.value}">${t.label}</option>`).join("");
+    sel.innerHTML = '<option value="">All types</option>' + PRODUCT_TYPES.map(t => `<option value="${t.value}">${t.label}</option>`).join("");
   }
 }
 function renderProducts() {
@@ -1452,7 +1452,7 @@ function renderProducts() {
     return true;
   });
   const body = $("#product-rows");
-  if (!rows.length) { body.innerHTML = '<tr><td colspan="9" class="empty">No hay productos todavía. Crea el primero con "+ Crear producto".</td></tr>'; return; }
+  if (!rows.length) { body.innerHTML = '<tr><td colspan="9" class="empty">No products yet. Create the first one with "+ Create Product".</td></tr>'; return; }
   const typeLabel = v => (PRODUCT_TYPES.find(t => t.value === v) || {}).label || v;
   body.innerHTML = rows.map(p => `
     <tr style="cursor:pointer" onclick="openProductDetail('${p.id}')">
@@ -1465,8 +1465,8 @@ function renderProducts() {
       <td>${p.file_count}</td>
       <td class="small">${fmtDate(p.created_at)}</td>
       <td onclick="event.stopPropagation()">
-        <button class="btn small" onclick="openProductForm('${p.id}')">Editar</button>
-        <button class="btn danger small" onclick="deleteProduct('${p.id}')">Borrar</button>
+        <button class="btn small" onclick="openProductForm('${p.id}')">Edit</button>
+        <button class="btn danger small" onclick="deleteProduct('${p.id}')">Delete</button>
       </td>
     </tr>`).join("");
 }
@@ -1484,45 +1484,45 @@ function openProductForm(id) {
   productFiles = [];
   $("#modal-product-form-body").innerHTML = `
     <button class="close" onclick="closeAllModals()">×</button>
-    <h2>${p ? "Editar producto" : "Crear producto"}</h2>
+    <h2>${p ? "Edit Product" : "Create Product"}</h2>
     <div class="formgrid">
-      <div><label>Tipo de prenda *</label>
+      <div><label>Garment type *</label>
         <select id="pf-type" ${p ? "disabled" : ""}>
           ${PRODUCT_TYPES.map(t => `<option value="${t.value}" ${p?.product_type === t.value ? "selected" : ""}>${t.label}</option>`).join("")}
         </select>
       </div>
-      <div><label>Cliente</label>
+      <div><label>Client</label>
         <div style="display:flex;gap:6px">
           <select id="pf-client" style="flex:1">
-            <option value="">— sin cliente —</option>
+            <option value="">— no client —</option>
             ${clients.map(c => `<option value="${c.id}" ${p?.client_id === c.id ? "selected" : ""}>${esc(c.name)}</option>`).join("")}
           </select>
-          <button type="button" class="btn small" onclick="quickAddClient()">+ Cliente</button>
+          <button type="button" class="btn small" onclick="quickAddClient()">+ Client</button>
         </div>
       </div>
-      <div class="full"><label>Nombre del producto</label><input id="pf-name" value="${p ? esc(p.name) : ""}" placeholder="Ej: Jersey Equipo XYZ 2026"></div>
-      <div class="full"><label>Descripción</label><textarea id="pf-desc" rows="3">${p ? esc(p.description) : ""}</textarea></div>
+      <div class="full"><label>Product name</label><input id="pf-name" value="${p ? esc(p.name) : ""}" placeholder="e.g. Team XYZ Jersey 2026"></div>
+      <div class="full"><label>Description</label><textarea id="pf-desc" rows="3">${p ? esc(p.description) : ""}</textarea></div>
     </div>
 
-    <label>Zonas (telas y pads)</label>
-    <div class="hint" style="margin:0 0 6px">Agrega una fila por cada zona de la prenda. Elige si esa zona usa una tela o un pad, y busca el código o nombre.</div>
+    <label>Zones (fabrics and pads)</label>
+    <div class="hint" style="margin:0 0 6px">Add a row for each zone of the garment. Choose whether that zone uses a fabric or a pad, and search by code or name.</div>
     <div class="pfz-list" id="pf-zones"></div>
-    <button type="button" class="btn small" onclick="addZoneRow()">+ Agregar zona</button>
+    <button type="button" class="btn small" onclick="addZoneRow()">+ Add Zone</button>
 
-    <label style="margin-top:18px">Tallas</label>
+    <label style="margin-top:18px">Sizes</label>
     <div id="pf-sizes"></div>
-    <button type="button" class="btn small" onclick="addSizeRow()">+ Agregar talla</button>
+    <button type="button" class="btn small" onclick="addSizeRow()">+ Add Size</button>
 
-    <label style="margin-top:18px">Recursos (fotos, PDF, PSD, etc.)</label>
+    <label style="margin-top:18px">Files (photos, PDF, PSD, etc.)</label>
     <div id="pf-files-existing"></div>
     <input type="file" id="pf-file-input" multiple onchange="stageProductFiles(this.files)">
     <div id="pf-files-staged"></div>
 
     <div style="margin-top:18px;display:flex;gap:8px">
-      <button class="btn primary" id="pf-save-btn" onclick="saveProduct('${p ? p.id : ""}')">Guardar producto</button>
-      <button class="btn" onclick="closeAllModals()">Cancelar</button>
+      <button class="btn primary" id="pf-save-btn" onclick="saveProduct('${p ? p.id : ""}')">Save Product</button>
+      <button class="btn" onclick="closeAllModals()">Cancel</button>
     </div>
-    ${p ? `<div class="hint" style="margin-top:10px">Código: <b>${esc(p.code)}</b></div>` : `<div class="hint" style="margin-top:10px">El código se genera automáticamente al guardar.</div>`}
+    ${p ? `<div class="hint" style="margin-top:10px">Code: <b>${esc(p.code)}</b></div>` : `<div class="hint" style="margin-top:10px">The code is generated automatically on save.</div>`}
   `;
   closeAllModals();
   $("#modal-product-form").classList.add("show");
@@ -1562,7 +1562,7 @@ function quickAddClient() {
       clearInterval(check);
       const sel = $("#pf-client");
       if (sel) {
-        sel.innerHTML = '<option value="">— sin cliente —</option>' + clients.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join("");
+        sel.innerHTML = '<option value="">— no client —</option>' + clients.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join("");
         if (window.__lastCreatedClientId) sel.value = window.__lastCreatedClientId;
       }
     }
@@ -1574,21 +1574,21 @@ function renderZoneRows() {
     const itemName = isPad ? (pads.find(p => p.id === z.pad_id)?.name || "") : (fabrics.find(f => f.id === z.fabric_id)?.name || "");
     return `
     <div class="zone-row">
-      <div><label style="margin:0 0 3px">Tipo</label>
+      <div><label style="margin:0 0 3px">Type</label>
         <select onchange="setZoneItemType(${i}, this.value)">
-          <option value="fabric" ${!isPad ? "selected" : ""}>Tela</option>
+          <option value="fabric" ${!isPad ? "selected" : ""}>Fabric</option>
           <option value="pad" ${isPad ? "selected" : ""}>Pad</option>
         </select>
       </div>
       <div class="autocomplete">
-        <label style="margin:0 0 3px">${isPad ? "Pad" : "Tela"}</label>
+        <label style="margin:0 0 3px">${isPad ? "Pad" : "Fabric"}</label>
         <input value="${z.code ? esc(z.code + " — " + itemName) : ""}"
-               placeholder="Buscar código o nombre…"
+               placeholder="Search code or name…"
                oninput="itemAutocomplete(this, ${i})" onfocus="itemAutocomplete(this, ${i})">
         <div class="ac-list" id="ac-list-${i}"></div>
       </div>
-      <div><label style="margin:0 0 3px">Zona / uso</label><input value="${esc(z.zone_name || "")}" placeholder="Ej: Mangas" oninput="productZoneRows[${i}].zone_name=this.value"></div>
-      <div><label style="margin:0 0 3px">Notas</label><input value="${esc(z.notes || "")}" oninput="productZoneRows[${i}].notes=this.value"></div>
+      <div><label style="margin:0 0 3px">Zone / use</label><input value="${esc(z.zone_name || "")}" placeholder="e.g. Sleeves" oninput="productZoneRows[${i}].zone_name=this.value"></div>
+      <div><label style="margin:0 0 3px">Notes</label><input value="${esc(z.notes || "")}" oninput="productZoneRows[${i}].notes=this.value"></div>
       <button type="button" class="btn danger small" onclick="removeZoneRow(${i})">×</button>
     </div>`;
   }).join("");
@@ -1608,23 +1608,23 @@ function setZoneItemType(i, type) {
 function renderSizeRows() {
   $("#pf-sizes").innerHTML = productSizeRows.map((s, i) => `
     <div class="size-row">
-      <div><label style="margin:0 0 3px">Talla</label>
+      <div><label style="margin:0 0 3px">Size</label>
         <select onchange="productSizeRows[${i}].size=this.value">
           ${SIZE_OPTIONS.map(sz => `<option value="${sz}" ${s.size === sz ? "selected" : ""}>${sz}</option>`).join("")}
         </select>
       </div>
-      <div><label style="margin:0 0 3px">Cantidad</label>
+      <div><label style="margin:0 0 3px">Quantity</label>
         <input type="number" min="1" step="1" value="${s.quantity ?? 1}" oninput="productSizeRows[${i}].quantity=parseInt(this.value)||1">
       </div>
-      <div><label style="margin:0 0 3px">Género</label>
+      <div><label style="margin:0 0 3px">Gender</label>
         <select onchange="productSizeRows[${i}].gender=this.value">
-          <option value="">— sin indicar —</option>
+          <option value="">— not specified —</option>
           ${GENDER_OPTIONS.map(g => `<option value="${g}" ${s.gender === g ? "selected" : ""}>${g}</option>`).join("")}
         </select>
       </div>
-      <div><label style="margin:0 0 3px">Nota</label><input value="${esc(s.note || "")}" placeholder="Ej: corte ajustado" oninput="productSizeRows[${i}].note=this.value"></div>
+      <div><label style="margin:0 0 3px">Note</label><input value="${esc(s.note || "")}" placeholder="e.g. slim fit" oninput="productSizeRows[${i}].note=this.value"></div>
       <button type="button" class="btn danger small" onclick="removeSizeRow(${i})">×</button>
-    </div>`).join("") || '<div class="small">Sin tallas agregadas.</div>';
+    </div>`).join("") || '<div class="small">No sizes added.</div>';
 }
 function addSizeRow() {
   productSizeRows.push({ size: SIZE_OPTIONS[0], quantity: 1, gender: "", note: "" });
@@ -1637,7 +1637,7 @@ function itemAutocomplete(input, i) {
   const isPad = productZoneRows[i].item_type === "pad";
   const source = isPad ? pads : fabrics;
   const matches = source.filter(x => !q || (x.code + " " + x.name).toLowerCase().includes(q)).slice(0, 30);
-  list.innerHTML = matches.map(x => `<div class="ac-item" onmousedown="selectItemForZone(${i}, '${x.id}')">${esc(x.code)} — ${esc(x.name)}</div>`).join("") || '<div class="ac-item">Sin resultados</div>';
+  list.innerHTML = matches.map(x => `<div class="ac-item" onmousedown="selectItemForZone(${i}, '${x.id}')">${esc(x.code)} — ${esc(x.name)}</div>`).join("") || '<div class="ac-item">No results</div>';
   list.classList.add("show");
   input.onblur = () => setTimeout(() => list.classList.remove("show"), 200);
 }
@@ -1657,16 +1657,16 @@ function renderExistingFiles() {
 async function removeExistingProductFile(fid, btn) {
   const f = productFiles.find(x => x.id === fid);
   if (!f) return;
-  if (!confirm(`¿Quitar el archivo "${f.file_name}"?`)) return;
+  if (!confirm(`Remove file "${f.file_name}"?`)) return;
   try {
     const { error } = await sb.from("topstone_product_files").delete().eq("id", fid);
     if (error) throw error;
     await removeStorageObject(BUCKET_PRODUCTS, f.file_url);
     productFiles = productFiles.filter(x => x.id !== fid);
     btn.parentElement.remove();
-    toast("Archivo eliminado");
+    toast("File removed");
   } catch (e) {
-    toast("Error borrando archivo: " + e.message, true);
+    toast("Error removing file: " + e.message, true);
   }
 }
 function stageProductFiles(fileList) {
@@ -1676,7 +1676,7 @@ function stageProductFiles(fileList) {
 }
 async function saveProduct(id) {
   const type = $("#pf-type").value;
-  const btn = $("#pf-save-btn"); btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> Guardando…';
+  const btn = $("#pf-save-btn"); btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> Saving…';
   try {
     const validZones = productZoneRows.filter(z => (z.item_type === "pad" ? z.pad_id : z.fabric_id) && z.zone_name.trim());
     const payload = {
@@ -1729,13 +1729,13 @@ async function saveProduct(id) {
         product_id: productId, file_url: url, file_name: file.name, file_type: fileKind(file.name),
       });
     }
-    toast(`Producto ${code} guardado ✓`);
+    toast(`Product ${code} saved ✓`);
     closeAllModals();
     await loadProducts();
   } catch (e) {
     toast("Error: " + e.message, true);
   } finally {
-    btn.disabled = false; btn.textContent = "Guardar producto";
+    btn.disabled = false; btn.textContent = "Save Product";
   }
 }
 async function openProductDetail(id) {
@@ -1753,7 +1753,7 @@ async function openProductDetail(id) {
       ${p.client_name ? `<span class="badge cat-tops">${esc(p.client_name)}</span>` : ""}
     </div>
     ${p.description ? `<p class="small">${esc(p.description)}</p>` : ""}
-    <label>Zonas (telas y pads)</label>
+    <label>Zones (fabrics and pads)</label>
     <div class="pfz-list">
       ${(zdata || []).map(z => {
         if (z.item_type === "pad") {
@@ -1770,22 +1770,22 @@ async function openProductDetail(id) {
           <div class="zn">${esc(z.zone_name)}</div>
           <div style="flex:1"><b>${esc(z.fabric_code_snapshot)}</b> ${f ? "— " + esc(f.name) : ""}${z.notes ? `<div class="small">${esc(z.notes)}</div>` : ""}</div>
         </div>`;
-      }).join("") || '<div class="small">Sin zonas asignadas.</div>'}
+      }).join("") || '<div class="small">No zones assigned.</div>'}
     </div>
-    <label>Tallas</label>
+    <label>Sizes</label>
     <div class="table-wrap" style="margin-bottom:10px">
       <table>
-        <thead><tr><th>Talla</th><th>Cantidad</th><th>Género</th><th>Nota</th></tr></thead>
+        <thead><tr><th>Size</th><th>Quantity</th><th>Gender</th><th>Note</th></tr></thead>
         <tbody>
-          ${(sdata || []).length ? (sdata || []).map(s => `<tr><td><b>${esc(s.size)}</b></td><td>${s.quantity}</td><td>${esc(s.gender || "—")}</td><td class="small">${esc(s.note || "—")}</td></tr>`).join("") : '<tr><td colspan="4" class="empty">Sin tallas asignadas.</td></tr>'}
+          ${(sdata || []).length ? (sdata || []).map(s => `<tr><td><b>${esc(s.size)}</b></td><td>${s.quantity}</td><td>${esc(s.gender || "—")}</td><td class="small">${esc(s.note || "—")}</td></tr>`).join("") : '<tr><td colspan="4" class="empty">No sizes assigned.</td></tr>'}
         </tbody>
       </table>
     </div>
-    <label>Archivos</label>
-    <div>${(fdata || []).map(f => `<span class="filepill">${fileIcon(f.file_type)} <a href="${esc(f.file_url)}" target="_blank">${esc(f.file_name)}</a></span>`).join("") || '<div class="small">Sin archivos.</div>'}</div>
+    <label>Files</label>
+    <div>${(fdata || []).map(f => `<span class="filepill">${fileIcon(f.file_type)} <a href="${esc(f.file_url)}" target="_blank">${esc(f.file_name)}</a></span>`).join("") || '<div class="small">No files.</div>'}</div>
     <div style="display:flex;gap:8px;margin-top:16px">
-      <button class="btn primary" onclick="closeAllModals();openProductForm('${p.id}')">Editar</button>
-      <button class="btn danger" onclick="deleteProduct('${p.id}')">Borrar</button>
+      <button class="btn primary" onclick="closeAllModals();openProductForm('${p.id}')">Edit</button>
+      <button class="btn danger" onclick="deleteProduct('${p.id}')">Delete</button>
     </div>`;
   closeAllModals();
   $("#modal-product-detail").classList.add("show");
@@ -1793,12 +1793,12 @@ async function openProductDetail(id) {
 async function deleteProduct(id) {
   const p = products.find(x => x.id === id);
   if (!p) return;
-  if (!confirm(`¿Borrar el producto ${p.code}?`)) return;
+  if (!confirm(`Delete product ${p.code}?`)) return;
   const { data: fdata } = await sb.from("topstone_product_files").select("*").eq("product_id", id);
   for (const f of (fdata || [])) await removeStorageObject(BUCKET_PRODUCTS, f.file_url);
   const { error } = await sb.from("topstone_products").delete().eq("id", id);
   if (error) { toast("Error: " + error.message, true); return; }
-  toast("Producto borrado");
+  toast("Product deleted");
   closeAllModals();
   await loadProducts();
 }
