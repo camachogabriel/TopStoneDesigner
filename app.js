@@ -1411,26 +1411,195 @@ async function deleteClient(id) {
 }
 
 // =====================================================================
-// PRODUCTS
+// DESIGN STAGES (editable master list) — tracks the design process only
+// (prototype -> ready for factory -> assembly -> approved, etc.), never
+// to be confused with PRODUCTION STAGES below (which track an order).
+// =====================================================================
+let designStages = []; // [{id, name, is_final, sort_order}]
+
+async function loadDesignStages() {
+  const { data, error } = await sb.from("topstone_design_stages").select("*").order("sort_order");
+  if (error) { toast("Error loading design stages: " + error.message, true); return; }
+  designStages = data || [];
+}
+function openDesignStageManager() {
+  renderDesignStageManager();
+  closeAllModals();
+  $("#modal-stage-manager").classList.add("show");
+}
+function closeStageManager() {
+  closeAllModals();
+  const sel = $("#pf-stage");
+  if (sel) {
+    const cur = sel.value;
+    sel.innerHTML = '<option value="">— none —</option>' + designStages.map(s => `<option value="${s.id}">${esc(s.name)}</option>`).join("");
+    sel.value = cur;
+  }
+}
+function renderDesignStageManager() {
+  $("#modal-stage-manager-body").innerHTML = `
+    <button class="close" onclick="closeStageManager()">×</button>
+    <h2>Design Stages</h2>
+    <div class="hint" style="margin:0 0 10px">Add, rename or delete the stages a product template goes through while it's being designed. Mark one as "Final" to flag it as approved and ready to be added to an order.</div>
+    <div id="stage-manager-rows">
+      ${designStages.map(s => `
+        <div class="filepill" style="display:flex;gap:6px;align-items:center;width:100%;margin:0 0 6px 0;padding:6px 8px">
+          <input value="${esc(s.name)}" style="flex:1" id="stage-name-${s.id}">
+          <label style="display:flex;align-items:center;gap:4px;font-size:11px;color:var(--muted);margin:0;white-space:nowrap"><input type="checkbox" style="width:auto" id="stage-final-${s.id}" ${s.is_final ? "checked" : ""}> Final</label>
+          <button class="btn small" onclick="saveDesignStage('${s.id}')">Save</button>
+          <button class="btn danger small" onclick="deleteDesignStage('${s.id}','${esc(s.name).replace(/'/g, "\\'")}')">×</button>
+        </div>`).join("") || '<div class="small">No stages yet.</div>'}
+    </div>
+    <div style="display:flex;gap:6px;margin-top:12px">
+      <input id="stage-new-name" placeholder="New stage (e.g. Sampling)" style="flex:1" onkeydown="if(event.key==='Enter')addDesignStage()">
+      <button class="btn primary small" onclick="addDesignStage()">+ Add</button>
+    </div>
+    <div style="margin-top:16px"><button class="btn" onclick="closeStageManager()">Close</button></div>
+  `;
+}
+async function addDesignStage() {
+  const input = $("#stage-new-name");
+  const name = input.value.trim();
+  if (!name) return;
+  const nextOrder = designStages.length ? Math.max(...designStages.map(s => s.sort_order)) + 1 : 0;
+  const { error } = await sb.from("topstone_design_stages").insert({ name, sort_order: nextOrder });
+  if (error) { toast(error.code === "23505" ? "That stage already exists" : "Error: " + error.message, true); return; }
+  await loadDesignStages();
+  renderDesignStageManager();
+  toast(`"${name}" added ✓`);
+}
+async function saveDesignStage(id) {
+  const name = $("#stage-name-" + id).value.trim();
+  const isFinal = $("#stage-final-" + id).checked;
+  if (!name) return;
+  const { error } = await sb.from("topstone_design_stages").update({ name, is_final: isFinal }).eq("id", id);
+  if (error) { toast(error.code === "23505" ? "A stage with that name already exists" : "Error: " + error.message, true); return; }
+  await loadDesignStages();
+  await loadProducts();
+  renderDesignStageManager();
+  toast("Saved ✓");
+}
+async function deleteDesignStage(id, name) {
+  if (!confirm(`Delete stage "${name}"? Products using it will be left without a design stage.`)) return;
+  const { error } = await sb.from("topstone_design_stages").delete().eq("id", id);
+  if (error) { toast("Error: " + error.message, true); return; }
+  await loadDesignStages();
+  await loadProducts();
+  renderDesignStageManager();
+  toast(`"${name}" deleted ✓`);
+}
+
+// =====================================================================
+// PRODUCTION STAGES (editable master list) — tracks an ORDER once an
+// approved product is sent to production. Separate from design stages.
+// =====================================================================
+let productionStages = []; // [{id, name, sort_order}]
+
+async function loadProductionStages() {
+  const { data, error } = await sb.from("topstone_production_stages").select("*").order("sort_order");
+  if (error) { toast("Error loading production stages: " + error.message, true); return; }
+  productionStages = data || [];
+}
+function openProductionStageManager() {
+  renderProductionStageManager();
+  closeAllModals();
+  $("#modal-prod-stage-manager").classList.add("show");
+}
+function closeProdStageManager() {
+  closeAllModals();
+  const sel = $("#of-stage");
+  if (sel) {
+    const cur = sel.value;
+    sel.innerHTML = '<option value="">— none —</option>' + productionStages.map(s => `<option value="${s.id}">${esc(s.name)}</option>`).join("");
+    sel.value = cur;
+  }
+}
+function renderProductionStageManager() {
+  $("#modal-prod-stage-manager-body").innerHTML = `
+    <button class="close" onclick="closeProdStageManager()">×</button>
+    <h2>Production Stages</h2>
+    <div class="hint" style="margin:0 0 10px">Add, rename or delete the stages an order goes through once it's sent to production.</div>
+    <div id="prod-stage-manager-rows">
+      ${productionStages.map(s => `
+        <div class="filepill" style="display:flex;gap:6px;align-items:center;width:100%;margin:0 0 6px 0;padding:6px 8px">
+          <input value="${esc(s.name)}" style="flex:1" id="pstage-name-${s.id}">
+          <button class="btn small" onclick="saveProductionStage('${s.id}')">Save</button>
+          <button class="btn danger small" onclick="deleteProductionStage('${s.id}','${esc(s.name).replace(/'/g, "\\'")}')">×</button>
+        </div>`).join("") || '<div class="small">No stages yet.</div>'}
+    </div>
+    <div style="display:flex;gap:6px;margin-top:12px">
+      <input id="pstage-new-name" placeholder="New stage (e.g. Cutting)" style="flex:1" onkeydown="if(event.key==='Enter')addProductionStage()">
+      <button class="btn primary small" onclick="addProductionStage()">+ Add</button>
+    </div>
+    <div style="margin-top:16px"><button class="btn" onclick="closeProdStageManager()">Close</button></div>
+  `;
+}
+async function addProductionStage() {
+  const input = $("#pstage-new-name");
+  const name = input.value.trim();
+  if (!name) return;
+  const nextOrder = productionStages.length ? Math.max(...productionStages.map(s => s.sort_order)) + 1 : 0;
+  const { error } = await sb.from("topstone_production_stages").insert({ name, sort_order: nextOrder });
+  if (error) { toast(error.code === "23505" ? "That stage already exists" : "Error: " + error.message, true); return; }
+  await loadProductionStages();
+  renderProductionStageManager();
+  toast(`"${name}" added ✓`);
+}
+async function saveProductionStage(id) {
+  const name = $("#pstage-name-" + id).value.trim();
+  if (!name) return;
+  const { error } = await sb.from("topstone_production_stages").update({ name }).eq("id", id);
+  if (error) { toast(error.code === "23505" ? "A stage with that name already exists" : "Error: " + error.message, true); return; }
+  await loadProductionStages();
+  await loadOrders();
+  renderProductionStageManager();
+  toast("Saved ✓");
+}
+async function deleteProductionStage(id, name) {
+  if (!confirm(`Delete stage "${name}"? Orders using it will be left without a production stage.`)) return;
+  const { error } = await sb.from("topstone_production_stages").delete().eq("id", id);
+  if (error) { toast("Error: " + error.message, true); return; }
+  await loadProductionStages();
+  await loadOrders();
+  renderProductionStageManager();
+  toast(`"${name}" deleted ✓`);
+}
+
+// =====================================================================
+// PRODUCTS — design templates. A product here is the garment DESIGN:
+// template code + photo, fabric/pad zones (with an optional color pick),
+// logos, accessories/features, and a design-process status. A template
+// can have "sub-code" variants (parent_product_id) that represent a
+// variant of the main template with its own detail/photos. Sizes,
+// quantities, pricing and production status live on ORDERS instead
+// (see below) — that is a separate step once a template is approved.
 // =====================================================================
 async function loadProducts() {
-  $("#product-rows").innerHTML = '<tr><td colspan="9" class="empty">Loading products…</td></tr>';
+  $("#product-rows").innerHTML = '<tr><td colspan="8" class="empty">Loading products…</td></tr>';
   const { data, error } = await sb.from("topstone_products").select("*").order("created_at", { ascending: false });
   if (error) { toast("Error loading products: " + error.message, true); return; }
   const { data: zones } = await sb.from("topstone_product_fabric_zones").select("product_id");
-  const { data: sizes } = await sb.from("topstone_product_sizes").select("product_id, quantity");
+  const { data: logos } = await sb.from("topstone_product_logos").select("product_id");
+  const { data: features } = await sb.from("topstone_product_features").select("product_id");
   const { data: files } = await sb.from("topstone_product_files").select("product_id");
-  const zoneCounts = {}, sizeCounts = {}, fileCounts = {};
+  const zoneCounts = {}, logoCounts = {}, featureCounts = {}, fileCounts = {};
   (zones || []).forEach(z => zoneCounts[z.product_id] = (zoneCounts[z.product_id] || 0) + 1);
-  (sizes || []).forEach(s => sizeCounts[s.product_id] = (sizeCounts[s.product_id] || 0) + (s.quantity || 0));
+  (logos || []).forEach(l => logoCounts[l.product_id] = (logoCounts[l.product_id] || 0) + 1);
+  (features || []).forEach(f => featureCounts[f.product_id] = (featureCounts[f.product_id] || 0) + 1);
   (files || []).forEach(f => fileCounts[f.product_id] = (fileCounts[f.product_id] || 0) + 1);
-  products = (data || []).map(p => ({
-    ...p,
-    client_name: (clients.find(c => c.id === p.client_id) || {}).name || "",
-    zone_count: zoneCounts[p.id] || 0,
-    size_qty: sizeCounts[p.id] || 0,
-    file_count: fileCounts[p.id] || 0,
-  }));
+  products = (data || []).map(p => {
+    const stage = designStages.find(s => s.id === p.design_stage_id);
+    return {
+      ...p,
+      client_name: (clients.find(c => c.id === p.client_id) || {}).name || "",
+      stage_name: stage ? stage.name : "",
+      stage_is_final: stage ? stage.is_final : false,
+      zone_count: zoneCounts[p.id] || 0,
+      logo_count: logoCounts[p.id] || 0,
+      feature_count: featureCounts[p.id] || 0,
+      file_count: fileCounts[p.id] || 0,
+    };
+  });
   renderProductTypeSelect();
   renderProducts();
   renderClients(); // refresh product counts on client tab
@@ -1441,77 +1610,118 @@ function renderProductTypeSelect() {
     sel.innerHTML = '<option value="">All types</option>' + PRODUCT_TYPES.map(t => `<option value="${t.value}">${t.label}</option>`).join("");
   }
 }
+function approvedProductOptions() {
+  // Only templates/variants flagged with a "final" design stage (e.g. Approved)
+  // can be picked onto an order — keeps design and production cleanly separated.
+  return products.filter(p => {
+    const stage = designStages.find(s => s.id === p.design_stage_id);
+    return !!(stage && stage.is_final);
+  });
+}
 function renderProducts() {
   const q = ($("#p-search").value || "").toLowerCase();
   const type = $("#p-type").value;
   const clientId = $("#p-client").value;
-  let rows = products.filter(p => {
+  let rows = products.filter(p => !p.parent_product_id).filter(p => {
     if (type && p.product_type !== type) return false;
     if (clientId && p.client_id !== clientId) return false;
     if (q && !(p.code + " " + p.name + " " + p.client_name).toLowerCase().includes(q)) return false;
     return true;
   });
   const body = $("#product-rows");
-  if (!rows.length) { body.innerHTML = '<tr><td colspan="9" class="empty">No products yet. Create the first one with "+ Create Product".</td></tr>'; return; }
+  if (!rows.length) { body.innerHTML = '<tr><td colspan="8" class="empty">No products yet. Create the first one with "+ Create Product".</td></tr>'; return; }
   const typeLabel = v => (PRODUCT_TYPES.find(t => t.value === v) || {}).label || v;
-  body.innerHTML = rows.map(p => `
+  body.innerHTML = rows.map(p => {
+    const variantCount = products.filter(x => x.parent_product_id === p.id).length;
+    return `
     <tr style="cursor:pointer" onclick="openProductDetail('${p.id}')">
       <td><b style="color:var(--accent2)">${esc(p.code)}</b></td>
       <td>${esc(p.name || "—")}</td>
       <td><span class="badge mid">${esc(typeLabel(p.product_type))}</span></td>
       <td>${esc(p.client_name || "—")}</td>
-      <td>${p.zone_count}</td>
-      <td>${p.size_qty}</td>
-      <td>${p.file_count}</td>
+      <td>${p.stage_name ? `<span class="badge ${p.stage_is_final ? "premium" : "mid"}">${esc(p.stage_name)}</span>` : '<span class="small">—</span>'}</td>
+      <td>${variantCount || "—"}</td>
       <td class="small">${fmtDate(p.created_at)}</td>
       <td onclick="event.stopPropagation()">
         <button class="btn small" onclick="openProductForm('${p.id}')">Edit</button>
         <button class="btn danger small" onclick="deleteProduct('${p.id}')">Delete</button>
       </td>
-    </tr>`).join("");
+    </tr>`;
+  }).join("");
 }
 
-let productZoneRows = [];   // [{fabric_id, code, name, zone_name, notes}]
-let productSizeRows = [];   // [{size, quantity, gender, note}]
-let productFiles = [];      // existing: [{id,file_url,file_name,file_type}]
-let productNewFiles = [];   // File objects staged
+let productZoneRows = [];     // [{item_type, fabric_id, pad_id, code, zone_name, notes, color_id, color_name_snapshot}]
+let productLogoRows = [];     // [{location, size_text, notes, existingUrl, newFile}]
+let productFeatureRows = [];  // [{name, location, notes}]
+let productFiles = [];        // existing: [{id,file_url,file_name,file_type}]
+let productNewFiles = [];     // File objects staged
+let productMainImageFile = null;
+let productMainImageExisting = "";
+let productMainImageRemoved = false;
+let productFormParentId = null;
 
-function openProductForm(id) {
+function openProductForm(id, parentId) {
   const p = id ? products.find(x => x.id === id) : null;
+  const parent = parentId ? products.find(x => x.id === parentId) : (p && p.parent_product_id ? products.find(x => x.id === p.parent_product_id) : null);
+  productFormParentId = parentId || (p ? p.parent_product_id : null) || null;
   productZoneRows = [];
-  productSizeRows = [];
+  productLogoRows = [];
+  productFeatureRows = [];
   productNewFiles = [];
   productFiles = [];
+  productMainImageFile = null;
+  productMainImageExisting = p ? (p.main_image_url || "") : "";
+  productMainImageRemoved = false;
+  const isVariant = !!productFormParentId;
   $("#modal-product-form-body").innerHTML = `
     <button class="close" onclick="closeAllModals()">×</button>
-    <h2>${p ? "Edit Product" : "Create Product"}</h2>
+    <h2>${p ? (isVariant ? "Edit Variant" : "Edit Template") : (isVariant ? "Add Variant" : "Create Product")}</h2>
+    ${isVariant ? `<div class="hint" style="margin:0 0 10px">${parent ? `Variant (sub-code) of <b>${esc(parent.code)}</b> — ${esc(parent.name || "")}` : "Variant (sub-code) of the parent template"}</div>` : ""}
     <div class="formgrid">
       <div><label>Garment type *</label>
         <select id="pf-type" ${p ? "disabled" : ""}>
-          ${PRODUCT_TYPES.map(t => `<option value="${t.value}" ${p?.product_type === t.value ? "selected" : ""}>${t.label}</option>`).join("")}
+          ${PRODUCT_TYPES.map(t => `<option value="${t.value}" ${(p ? p.product_type === t.value : (parent && parent.product_type === t.value)) ? "selected" : ""}>${t.label}</option>`).join("")}
         </select>
       </div>
       <div><label>Client</label>
         <div style="display:flex;gap:6px">
           <select id="pf-client" style="flex:1">
             <option value="">— no client —</option>
-            ${clients.map(c => `<option value="${c.id}" ${p?.client_id === c.id ? "selected" : ""}>${esc(c.name)}</option>`).join("")}
+            ${clients.map(c => `<option value="${c.id}" ${(p ? p.client_id === c.id : (parent && parent.client_id === c.id)) ? "selected" : ""}>${esc(c.name)}</option>`).join("")}
           </select>
           <button type="button" class="btn small" onclick="quickAddClient()">+ Client</button>
         </div>
       </div>
-      <div class="full"><label>Product name</label><input id="pf-name" value="${p ? esc(p.name) : ""}" placeholder="e.g. Team XYZ Jersey 2026"></div>
+      <div class="full"><label>${isVariant ? "Variant name" : "Product name"}</label><input id="pf-name" value="${p ? esc(p.name) : ""}" placeholder="e.g. Team XYZ Jersey 2026"></div>
+      ${isVariant ? `<div class="full"><label>What's different about this variant</label><input id="pf-variant-label" value="${p ? esc(p.variant_label) : ""}" placeholder="e.g. Alternate colorway, mesh back panel"></div>` : ""}
       <div class="full"><label>Description</label><textarea id="pf-desc" rows="3">${p ? esc(p.description) : ""}</textarea></div>
+      <div><label>Design stage <a href="#" onclick="openDesignStageManager();return false" style="font-weight:400;font-size:11px;margin-left:8px">⚙ Manage stages</a></label>
+        <select id="pf-stage">
+          <option value="">— none —</option>
+          ${designStages.map(s => `<option value="${s.id}" ${p?.design_stage_id === s.id ? "selected" : ""}>${esc(s.name)}</option>`).join("")}
+        </select>
+      </div>
+      <div>
+        <label>Product image</label>
+        <div id="pf-main-image"></div>
+        <input type="file" accept="image/*" onchange="stageMainImage(this.files[0])">
+      </div>
     </div>
 
     <label>Zones (fabrics and pads)</label>
-    <div class="hint" style="margin:0 0 6px">Add a row for each zone of the garment. Choose whether that zone uses a fabric or a pad, and search by code or name.</div>
+    <div class="hint" style="margin:0 0 6px">Add a row for each zone of the garment. Choose whether that zone uses a fabric or a pad, search by code or name, and pick a color if the fabric has one defined.</div>
     <div class="pfz-list" id="pf-zones"></div>
     <button type="button" class="btn small" onclick="addZoneRow()">+ Add Zone</button>
 
-    <label style="margin-top:18px">Sizes</label>
-    <div id="pf-sizes"></div>
-    <button type="button" class="btn small" onclick="addSizeRow()">+ Add Size</button>
+    <label style="margin-top:18px">Logos</label>
+    <div class="hint" style="margin:0 0 6px">Location and size of each logo/print, with artwork if you have it.</div>
+    <div id="pf-logos"></div>
+    <button type="button" class="btn small" onclick="addLogoRow()">+ Add Logo</button>
+
+    <label style="margin-top:18px">Accessories / features</label>
+    <div class="hint" style="margin:0 0 6px">Extras like silicone grip points, reflective trim, zippers, drawcords, mesh panels, etc.</div>
+    <div id="pf-features"></div>
+    <button type="button" class="btn small" onclick="addFeatureRow()">+ Add Feature</button>
 
     <label style="margin-top:18px">Files (photos, PDF, PSD, etc.)</label>
     <div id="pf-files-existing"></div>
@@ -1519,38 +1729,64 @@ function openProductForm(id) {
     <div id="pf-files-staged"></div>
 
     <div style="margin-top:18px;display:flex;gap:8px">
-      <button class="btn primary" id="pf-save-btn" onclick="saveProduct('${p ? p.id : ""}')">Save Product</button>
+      <button class="btn primary" id="pf-save-btn" onclick="saveProduct('${p ? p.id : ""}')">${isVariant ? "Save Variant" : "Save Product"}</button>
       <button class="btn" onclick="closeAllModals()">Cancel</button>
     </div>
     ${p ? `<div class="hint" style="margin-top:10px">Code: <b>${esc(p.code)}</b></div>` : `<div class="hint" style="margin-top:10px">The code is generated automatically on save.</div>`}
   `;
   closeAllModals();
   $("#modal-product-form").classList.add("show");
+  renderMainImagePreview();
 
   if (id) {
-    // load existing zones + sizes + files async
     (async () => {
       const { data: zdata } = await sb.from("topstone_product_fabric_zones").select("*").eq("product_id", id).order("sort_order");
       productZoneRows = (zdata || []).map(z => ({
         item_type: z.item_type || "fabric",
         fabric_id: z.fabric_id, pad_id: z.pad_id,
         code: z.item_type === "pad" ? z.pad_code_snapshot : z.fabric_code_snapshot,
-        zone_name: z.zone_name, notes: z.notes || ""
+        zone_name: z.zone_name, notes: z.notes || "",
+        color_id: z.color_id || null, color_name_snapshot: z.color_name_snapshot || "",
       }));
-      const { data: sdata } = await sb.from("topstone_product_sizes").select("*").eq("product_id", id).order("sort_order");
-      productSizeRows = (sdata || []).map(s => ({
-        size: s.size, quantity: s.quantity, gender: s.gender || "", note: s.note || ""
+      const { data: ldata } = await sb.from("topstone_product_logos").select("*").eq("product_id", id).order("sort_order");
+      productLogoRows = (ldata || []).map(l => ({
+        location: l.location || "", size_text: l.size_text || "", notes: l.notes || "",
+        existingUrl: l.artwork_url || "", newFile: null,
       }));
+      const { data: fedata } = await sb.from("topstone_product_features").select("*").eq("product_id", id).order("sort_order");
+      productFeatureRows = (fedata || []).map(f => ({ name: f.name || "", location: f.location || "", notes: f.notes || "" }));
       const { data: fdata } = await sb.from("topstone_product_files").select("*").eq("product_id", id);
       productFiles = fdata || [];
       renderZoneRows();
-      renderSizeRows();
+      renderLogoRows();
+      renderFeatureRows();
       renderExistingFiles();
     })();
   } else {
     addZoneRow();
-    addSizeRow();
   }
+}
+function renderMainImagePreview() {
+  const el = $("#pf-main-image");
+  if (!el) return;
+  if (productMainImageFile) {
+    el.innerHTML = `<div class="small">New photo staged: ${esc(productMainImageFile.name)}</div>`;
+  } else if (productMainImageExisting && !productMainImageRemoved) {
+    el.innerHTML = `<div style="position:relative;width:120px"><img src="${esc(productMainImageExisting)}" style="width:120px;height:120px;object-fit:cover;border-radius:8px"><button type="button" class="btn danger small" style="position:absolute;top:4px;right:4px;padding:2px 6px" onclick="removeMainImage()">×</button></div>`;
+  } else {
+    el.innerHTML = '<div class="small">No photo yet.</div>';
+  }
+}
+function stageMainImage(file) {
+  if (!file) return;
+  productMainImageFile = file;
+  productMainImageRemoved = false;
+  renderMainImagePreview();
+}
+function removeMainImage() {
+  productMainImageRemoved = true;
+  productMainImageFile = null;
+  renderMainImagePreview();
 }
 function quickAddClient() {
   window.__lastCreatedClientId = null;
@@ -1560,18 +1796,24 @@ function quickAddClient() {
   const check = setInterval(() => {
     if (!$("#modal-client-form").classList.contains("show")) {
       clearInterval(check);
-      const sel = $("#pf-client");
-      if (sel) {
-        sel.innerHTML = '<option value="">— no client —</option>' + clients.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join("");
-        if (window.__lastCreatedClientId) sel.value = window.__lastCreatedClientId;
-      }
+      const opts = '<option value="">— no client —</option>' + clients.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join("");
+      const selIds = ["pf-client", "of-client"];
+      selIds.forEach(sid => {
+        const sel = $("#" + sid);
+        if (sel) {
+          sel.innerHTML = sid === "of-client" ? ('<option value="">— no client —</option>' + clients.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join("")) : opts;
+          if (window.__lastCreatedClientId) sel.value = window.__lastCreatedClientId;
+        }
+      });
     }
   }, 400);
 }
 function renderZoneRows() {
   $("#pf-zones").innerHTML = productZoneRows.map((z, i) => {
     const isPad = z.item_type === "pad";
-    const itemName = isPad ? (pads.find(p => p.id === z.pad_id)?.name || "") : (fabrics.find(f => f.id === z.fabric_id)?.name || "");
+    const fab = !isPad ? fabrics.find(f => f.id === z.fabric_id) : null;
+    const itemName = isPad ? (pads.find(p => p.id === z.pad_id)?.name || "") : (fab?.name || "");
+    const colors = fab ? (fab.colors || []) : [];
     return `
     <div class="zone-row">
       <div><label style="margin:0 0 3px">Type</label>
@@ -1587,6 +1829,12 @@ function renderZoneRows() {
                oninput="itemAutocomplete(this, ${i})" onfocus="itemAutocomplete(this, ${i})">
         <div class="ac-list" id="ac-list-${i}"></div>
       </div>
+      <div><label style="margin:0 0 3px">Color</label>
+        <select onchange="setZoneColor(${i}, this.value)" ${isPad || !colors.length ? "disabled" : ""}>
+          <option value="">${isPad ? "— n/a —" : (colors.length ? "— any / not specified —" : "— no colors defined —")}</option>
+          ${colors.map(c => `<option value="${c.id}" ${z.color_id === c.id ? "selected" : ""}>${esc(c.color_name)}</option>`).join("")}
+        </select>
+      </div>
       <div><label style="margin:0 0 3px">Zone / use</label><input value="${esc(z.zone_name || "")}" placeholder="e.g. Sleeves" oninput="productZoneRows[${i}].zone_name=this.value"></div>
       <div><label style="margin:0 0 3px">Notes</label><input value="${esc(z.notes || "")}" oninput="productZoneRows[${i}].notes=this.value"></div>
       <button type="button" class="btn danger small" onclick="removeZoneRow(${i})">×</button>
@@ -1594,7 +1842,7 @@ function renderZoneRows() {
   }).join("");
 }
 function addZoneRow() {
-  productZoneRows.push({ item_type: "fabric", fabric_id: null, pad_id: null, code: "", zone_name: "", notes: "" });
+  productZoneRows.push({ item_type: "fabric", fabric_id: null, pad_id: null, code: "", zone_name: "", notes: "", color_id: null, color_name_snapshot: "" });
   renderZoneRows();
 }
 function removeZoneRow(i) { productZoneRows.splice(i, 1); renderZoneRows(); }
@@ -1603,34 +1851,17 @@ function setZoneItemType(i, type) {
   productZoneRows[i].fabric_id = null;
   productZoneRows[i].pad_id = null;
   productZoneRows[i].code = "";
+  productZoneRows[i].color_id = null;
+  productZoneRows[i].color_name_snapshot = "";
   renderZoneRows();
 }
-function renderSizeRows() {
-  $("#pf-sizes").innerHTML = productSizeRows.map((s, i) => `
-    <div class="size-row">
-      <div><label style="margin:0 0 3px">Size</label>
-        <select onchange="productSizeRows[${i}].size=this.value">
-          ${SIZE_OPTIONS.map(sz => `<option value="${sz}" ${s.size === sz ? "selected" : ""}>${sz}</option>`).join("")}
-        </select>
-      </div>
-      <div><label style="margin:0 0 3px">Quantity</label>
-        <input type="number" min="1" step="1" value="${s.quantity ?? 1}" oninput="productSizeRows[${i}].quantity=parseInt(this.value)||1">
-      </div>
-      <div><label style="margin:0 0 3px">Gender</label>
-        <select onchange="productSizeRows[${i}].gender=this.value">
-          <option value="">— not specified —</option>
-          ${GENDER_OPTIONS.map(g => `<option value="${g}" ${s.gender === g ? "selected" : ""}>${g}</option>`).join("")}
-        </select>
-      </div>
-      <div><label style="margin:0 0 3px">Note</label><input value="${esc(s.note || "")}" placeholder="e.g. slim fit" oninput="productSizeRows[${i}].note=this.value"></div>
-      <button type="button" class="btn danger small" onclick="removeSizeRow(${i})">×</button>
-    </div>`).join("") || '<div class="small">No sizes added.</div>';
+function setZoneColor(i, colorId) {
+  const z = productZoneRows[i];
+  const fab = fabrics.find(f => f.id === z.fabric_id);
+  const c = fab ? (fab.colors || []).find(x => x.id === colorId) : null;
+  z.color_id = c ? c.id : null;
+  z.color_name_snapshot = c ? c.color_name : "";
 }
-function addSizeRow() {
-  productSizeRows.push({ size: SIZE_OPTIONS[0], quantity: 1, gender: "", note: "" });
-  renderSizeRows();
-}
-function removeSizeRow(i) { productSizeRows.splice(i, 1); renderSizeRows(); }
 function itemAutocomplete(input, i) {
   const q = input.value.toLowerCase();
   const list = $("#ac-list-" + i);
@@ -1647,8 +1878,48 @@ function selectItemForZone(i, itemId) {
   if (!x) return;
   if (isPad) { productZoneRows[i].pad_id = x.id; } else { productZoneRows[i].fabric_id = x.id; }
   productZoneRows[i].code = x.code;
+  productZoneRows[i].color_id = null;
+  productZoneRows[i].color_name_snapshot = "";
   renderZoneRows();
 }
+function renderLogoRows() {
+  $("#pf-logos").innerHTML = productLogoRows.map((l, i) => `
+    <div class="color-row">
+      <div><label style="margin:0 0 3px">Location</label><input value="${esc(l.location || "")}" placeholder="e.g. Left chest" oninput="productLogoRows[${i}].location=this.value"></div>
+      <div><label style="margin:0 0 3px">Size</label><input value="${esc(l.size_text || "")}" placeholder="e.g. 8 x 4 cm" oninput="productLogoRows[${i}].size_text=this.value"></div>
+      <div><label style="margin:0 0 3px">Notes</label><input value="${esc(l.notes || "")}" oninput="productLogoRows[${i}].notes=this.value"></div>
+      <div>
+        <label style="margin:0 0 3px">Artwork</label>
+        ${l.existingUrl && !l.newFile ? `<div style="display:flex;align-items:center;gap:6px;margin-bottom:4px"><img src="${esc(l.existingUrl)}" style="width:30px;height:30px;object-fit:cover;border-radius:6px"><button type="button" class="btn danger small" style="padding:2px 6px" onclick="productLogoRows[${i}].existingUrl='';renderLogoRows()">×</button></div>` : ""}
+        <input type="file" accept="image/*" onchange="stageLogoArt(${i}, this.files[0])">
+      </div>
+      <button type="button" class="btn danger small" onclick="removeLogoRow(${i})">×</button>
+    </div>`).join("") || '<div class="small">No logos added.</div>';
+}
+function addLogoRow() {
+  productLogoRows.push({ location: "", size_text: "", notes: "", existingUrl: "", newFile: null });
+  renderLogoRows();
+}
+function removeLogoRow(i) { productLogoRows.splice(i, 1); renderLogoRows(); }
+function stageLogoArt(i, file) {
+  if (!file) return;
+  productLogoRows[i].newFile = file;
+  renderLogoRows();
+}
+function renderFeatureRows() {
+  $("#pf-features").innerHTML = productFeatureRows.map((f, i) => `
+    <div class="feature-row">
+      <div><label style="margin:0 0 3px">Feature</label><input value="${esc(f.name || "")}" placeholder="e.g. Silicone grip points" oninput="productFeatureRows[${i}].name=this.value"></div>
+      <div><label style="margin:0 0 3px">Location</label><input value="${esc(f.location || "")}" placeholder="e.g. Leg hem" oninput="productFeatureRows[${i}].location=this.value"></div>
+      <div><label style="margin:0 0 3px">Notes</label><input value="${esc(f.notes || "")}" oninput="productFeatureRows[${i}].notes=this.value"></div>
+      <button type="button" class="btn danger small" onclick="removeFeatureRow(${i})">×</button>
+    </div>`).join("") || '<div class="small">No accessories/features added.</div>';
+}
+function addFeatureRow() {
+  productFeatureRows.push({ name: "", location: "", notes: "" });
+  renderFeatureRows();
+}
+function removeFeatureRow(i) { productFeatureRows.splice(i, 1); renderFeatureRows(); }
 function renderExistingFiles() {
   $("#pf-files-existing").innerHTML = productFiles.map(f => `
     <span class="filepill">${fileIcon(f.file_type)} <a href="${esc(f.file_url)}" target="_blank">${esc(f.file_name)}</a>
@@ -1679,11 +1950,18 @@ async function saveProduct(id) {
   const btn = $("#pf-save-btn"); btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> Saving…';
   try {
     const validZones = productZoneRows.filter(z => (z.item_type === "pad" ? z.pad_id : z.fabric_id) && z.zone_name.trim());
+    const validLogos = productLogoRows.filter(l => l.location.trim() || l.size_text.trim() || l.notes.trim() || l.existingUrl || l.newFile);
+    const validFeatures = productFeatureRows.filter(f => f.name.trim());
+    const stageVal = $("#pf-stage").value;
+    const variantLabelInput = $("#pf-variant-label");
     const payload = {
       product_type: type,
       client_id: $("#pf-client").value || null,
       name: $("#pf-name").value.trim(),
       description: $("#pf-desc").value.trim(),
+      design_stage_id: stageVal || null,
+      parent_product_id: productFormParentId || null,
+      variant_label: variantLabelInput ? variantLabelInput.value.trim() : "",
     };
     let productId = id, code;
     if (id) {
@@ -1698,28 +1976,62 @@ async function saveProduct(id) {
       if (error) throw error;
       productId = data.id;
     }
+
+    // main image
+    if (productMainImageFile) {
+      const path = `${code}/main_${Date.now()}_${slugFile(productMainImageFile.name)}`;
+      const url = await uploadFile(BUCKET_PRODUCTS, path, productMainImageFile);
+      const { error: imgErr } = await sb.from("topstone_products").update({ main_image_url: url }).eq("id", productId);
+      if (imgErr) throw imgErr;
+      if (productMainImageExisting) await removeStorageObject(BUCKET_PRODUCTS, productMainImageExisting);
+    } else if (productMainImageRemoved && productMainImageExisting) {
+      const { error: clrErr } = await sb.from("topstone_products").update({ main_image_url: "" }).eq("id", productId);
+      if (clrErr) throw clrErr;
+      await removeStorageObject(BUCKET_PRODUCTS, productMainImageExisting);
+    }
+
     // zones: clear + reinsert (simple + reliable)
     await sb.from("topstone_product_fabric_zones").delete().eq("product_id", productId);
     if (validZones.length) {
-      await sb.from("topstone_product_fabric_zones").insert(validZones.map((z, i) => {
+      const { error: zErr } = await sb.from("topstone_product_fabric_zones").insert(validZones.map((z, i) => {
         const isPad = z.item_type === "pad";
         return {
           product_id: productId, item_type: isPad ? "pad" : "fabric",
           fabric_id: isPad ? null : z.fabric_id, pad_id: isPad ? z.pad_id : null,
           fabric_code_snapshot: isPad ? "" : z.code, pad_code_snapshot: isPad ? z.code : "",
+          color_id: isPad ? null : (z.color_id || null),
+          color_name_snapshot: isPad ? "" : (z.color_name_snapshot || ""),
           zone_name: z.zone_name.trim(), notes: z.notes.trim(), sort_order: i,
         };
       }));
+      if (zErr) throw zErr;
     }
-    // sizes: clear + reinsert
-    const validSizes = productSizeRows.filter(s => s.size && s.quantity > 0);
-    await sb.from("topstone_product_sizes").delete().eq("product_id", productId);
-    if (validSizes.length) {
-      await sb.from("topstone_product_sizes").insert(validSizes.map((s, i) => ({
-        product_id: productId, size: s.size, quantity: s.quantity, gender: s.gender || "",
-        note: (s.note || "").trim(), sort_order: i,
+
+    // logos: clear + reinsert (uploading any new artwork first)
+    await sb.from("topstone_product_logos").delete().eq("product_id", productId);
+    for (let i = 0; i < validLogos.length; i++) {
+      const l = validLogos[i];
+      let artworkUrl = l.existingUrl || "";
+      if (l.newFile) {
+        const path = `${code}/logos/${Date.now()}_${slugFile(l.newFile.name)}`;
+        artworkUrl = await uploadFile(BUCKET_PRODUCTS, path, l.newFile);
+      }
+      const { error: lErr } = await sb.from("topstone_product_logos").insert({
+        product_id: productId, location: l.location.trim(), size_text: l.size_text.trim(),
+        artwork_url: artworkUrl, notes: l.notes.trim(), sort_order: i,
+      });
+      if (lErr) throw lErr;
+    }
+
+    // features: clear + reinsert
+    await sb.from("topstone_product_features").delete().eq("product_id", productId);
+    if (validFeatures.length) {
+      const { error: fErr } = await sb.from("topstone_product_features").insert(validFeatures.map((f, i) => ({
+        product_id: productId, name: f.name.trim(), location: f.location.trim(), notes: f.notes.trim(), sort_order: i,
       })));
+      if (fErr) throw fErr;
     }
+
     // files: existing removals already applied immediately via removeExistingProductFile();
     // here we only need to upload newly staged files.
     for (const file of productNewFiles) {
@@ -1729,7 +2041,7 @@ async function saveProduct(id) {
         product_id: productId, file_url: url, file_name: file.name, file_type: fileKind(file.name),
       });
     }
-    toast(`Product ${code} saved ✓`);
+    toast(`${productFormParentId ? "Variant" : "Product"} ${code} saved ✓`);
     closeAllModals();
     await loadProducts();
   } catch (e) {
@@ -1742,17 +2054,24 @@ async function openProductDetail(id) {
   const p = products.find(x => x.id === id);
   if (!p) return;
   const { data: zdata } = await sb.from("topstone_product_fabric_zones").select("*").eq("product_id", id).order("sort_order");
-  const { data: sdata } = await sb.from("topstone_product_sizes").select("*").eq("product_id", id).order("sort_order");
+  const { data: ldata } = await sb.from("topstone_product_logos").select("*").eq("product_id", id).order("sort_order");
+  const { data: fedata } = await sb.from("topstone_product_features").select("*").eq("product_id", id).order("sort_order");
   const { data: fdata } = await sb.from("topstone_product_files").select("*").eq("product_id", id);
   const typeLabel = (PRODUCT_TYPES.find(t => t.value === p.product_type) || {}).label || p.product_type;
+  const variants = products.filter(x => x.parent_product_id === id);
+  const parent = p.parent_product_id ? products.find(x => x.id === p.parent_product_id) : null;
   $("#modal-product-detail-body").innerHTML = `
     <button class="close" onclick="closeAllModals()">×</button>
     <h2>${esc(p.code)} <span style="color:var(--muted);font-weight:400">— ${esc(p.name || typeLabel)}</span></h2>
     <div class="row-meta">
       <span class="badge mid">${esc(typeLabel)}</span>
       ${p.client_name ? `<span class="badge cat-tops">${esc(p.client_name)}</span>` : ""}
+      ${p.stage_name ? `<span class="badge ${p.stage_is_final ? "premium" : "mid"}">${esc(p.stage_name)}</span>` : ""}
+      ${parent ? `<span class="badge cat-others">Variant of ${esc(parent.code)}</span>` : ""}
     </div>
+    ${p.variant_label ? `<p class="small"><b>Difference from parent:</b> ${esc(p.variant_label)}</p>` : ""}
     ${p.description ? `<p class="small">${esc(p.description)}</p>` : ""}
+    ${p.main_image_url ? `<div class="gallery"><img src="${esc(p.main_image_url)}" onclick="openImageLightbox('${esc(p.main_image_url)}')"></div>` : ""}
     <label>Zones (fabrics and pads)</label>
     <div class="pfz-list">
       ${(zdata || []).map(z => {
@@ -1768,21 +2087,38 @@ async function openProductDetail(id) {
         return `<div class="pfz-item">
           ${f && f.images[0] ? `<img src="${esc(f.images[0])}">` : '<div style="width:44px;height:44px;background:#0b1219;border-radius:6px"></div>'}
           <div class="zn">${esc(z.zone_name)}</div>
-          <div style="flex:1"><b>${esc(z.fabric_code_snapshot)}</b> ${f ? "— " + esc(f.name) : ""}${z.notes ? `<div class="small">${esc(z.notes)}</div>` : ""}</div>
+          <div style="flex:1"><b>${esc(z.fabric_code_snapshot)}</b> ${f ? "— " + esc(f.name) : ""}${z.color_name_snapshot ? ` · <span class="badge mid">${esc(z.color_name_snapshot)}</span>` : ""}${z.notes ? `<div class="small">${esc(z.notes)}</div>` : ""}</div>
         </div>`;
       }).join("") || '<div class="small">No zones assigned.</div>'}
     </div>
-    <label>Sizes</label>
-    <div class="table-wrap" style="margin-bottom:10px">
-      <table>
-        <thead><tr><th>Size</th><th>Quantity</th><th>Gender</th><th>Note</th></tr></thead>
-        <tbody>
-          ${(sdata || []).length ? (sdata || []).map(s => `<tr><td><b>${esc(s.size)}</b></td><td>${s.quantity}</td><td>${esc(s.gender || "—")}</td><td class="small">${esc(s.note || "—")}</td></tr>`).join("") : '<tr><td colspan="4" class="empty">No sizes assigned.</td></tr>'}
-        </tbody>
-      </table>
+    <label>Logos</label>
+    <div class="pfz-list">
+      ${(ldata || []).map(l => `<div class="pfz-item">
+        ${l.artwork_url ? `<img src="${esc(l.artwork_url)}" style="cursor:zoom-in" onclick="openImageLightbox('${esc(l.artwork_url)}')">` : '<div style="width:44px;height:44px;background:#0b1219;border-radius:6px"></div>'}
+        <div class="zn">${esc(l.location || "—")}</div>
+        <div style="flex:1">${esc(l.size_text || "—")}${l.notes ? `<div class="small">${esc(l.notes)}</div>` : ""}</div>
+      </div>`).join("") || '<div class="small">No logos added.</div>'}
+    </div>
+    <label>Accessories / features</label>
+    <div class="pfz-list">
+      ${(fedata || []).map(f => `<div class="pfz-item">
+        <div class="zn">${esc(f.name)}</div>
+        <div style="flex:1">${esc(f.location || "—")}${f.notes ? `<div class="small">${esc(f.notes)}</div>` : ""}</div>
+      </div>`).join("") || '<div class="small">No accessories/features added.</div>'}
     </div>
     <label>Files</label>
     <div>${(fdata || []).map(f => `<span class="filepill">${fileIcon(f.file_type)} <a href="${esc(f.file_url)}" target="_blank">${esc(f.file_name)}</a></span>`).join("") || '<div class="small">No files.</div>'}</div>
+    ${!p.parent_product_id ? `
+    <label style="margin-top:14px">Variants (sub-codes)</label>
+    <div class="pfz-list">
+      ${variants.length ? variants.map(v => `<div class="pfz-item" style="cursor:pointer" onclick="closeAllModals();openProductDetail('${v.id}')">
+        ${v.main_image_url ? `<img src="${esc(v.main_image_url)}">` : '<div style="width:44px;height:44px;background:#0b1219;border-radius:6px"></div>'}
+        <div class="zn">${esc(v.code)}</div>
+        <div style="flex:1"><b>${esc(v.name || "—")}</b>${v.variant_label ? `<div class="small">${esc(v.variant_label)}</div>` : ""}</div>
+      </div>`).join("") : '<div class="small">No variants yet.</div>'}
+    </div>
+    <button class="btn small" onclick="closeAllModals();openProductForm(null, '${p.id}')">+ Add Variant</button>
+    ` : ""}
     <div style="display:flex;gap:8px;margin-top:16px">
       <button class="btn primary" onclick="closeAllModals();openProductForm('${p.id}')">Edit</button>
       <button class="btn danger" onclick="deleteProduct('${p.id}')">Delete</button>
@@ -1793,9 +2129,20 @@ async function openProductDetail(id) {
 async function deleteProduct(id) {
   const p = products.find(x => x.id === id);
   if (!p) return;
-  if (!confirm(`Delete product ${p.code}?`)) return;
-  const { data: fdata } = await sb.from("topstone_product_files").select("*").eq("product_id", id);
-  for (const f of (fdata || [])) await removeStorageObject(BUCKET_PRODUCTS, f.file_url);
+  const variants = products.filter(x => x.parent_product_id === id);
+  const confirmMsg = variants.length
+    ? `Delete product ${p.code} and its ${variants.length} variant(s)?`
+    : `Delete product ${p.code}?`;
+  if (!confirm(confirmMsg)) return;
+  const allIds = [id, ...variants.map(v => v.id)];
+  for (const pid of allIds) {
+    const { data: fdata } = await sb.from("topstone_product_files").select("*").eq("product_id", pid);
+    for (const f of (fdata || [])) await removeStorageObject(BUCKET_PRODUCTS, f.file_url);
+    const prod = products.find(x => x.id === pid);
+    if (prod && prod.main_image_url) await removeStorageObject(BUCKET_PRODUCTS, prod.main_image_url);
+    const { data: ldata } = await sb.from("topstone_product_logos").select("artwork_url").eq("product_id", pid);
+    for (const l of (ldata || [])) if (l.artwork_url) await removeStorageObject(BUCKET_PRODUCTS, l.artwork_url);
+  }
   const { error } = await sb.from("topstone_products").delete().eq("id", id);
   if (error) { toast("Error: " + error.message, true); return; }
   toast("Product deleted");
@@ -1803,13 +2150,295 @@ async function deleteProduct(id) {
   await loadProducts();
 }
 
+// =====================================================================
+// ORDERS — once a template/variant has completed the design path (its
+// design stage is flagged "Final"), pick it here to send to production:
+// sizes, quantities, pricing and a production-status workflow all live
+// on the order, separate from the design template itself.
+// =====================================================================
+let orders = [];
+let orderItemRows = []; // [{product_id, code, size, quantity, gender, unit_price, note}]
+
+async function loadOrders() {
+  const body = $("#order-rows");
+  if (body) body.innerHTML = '<tr><td colspan="7" class="empty">Loading orders…</td></tr>';
+  const { data, error } = await sb.from("topstone_orders").select("*").order("created_at", { ascending: false });
+  if (error) { toast("Error loading orders: " + error.message, true); return; }
+  const { data: items } = await sb.from("topstone_order_items").select("order_id, quantity, unit_price");
+  const totals = {}, unitCounts = {};
+  (items || []).forEach(it => {
+    totals[it.order_id] = (totals[it.order_id] || 0) + (it.quantity || 0) * (it.unit_price || 0);
+    unitCounts[it.order_id] = (unitCounts[it.order_id] || 0) + (it.quantity || 0);
+  });
+  orders = (data || []).map(o => ({
+    ...o,
+    client_name: (clients.find(c => c.id === o.client_id) || {}).name || "",
+    stage_name: (productionStages.find(s => s.id === o.production_stage_id) || {}).name || "",
+    total: totals[o.id] || 0,
+    units: unitCounts[o.id] || 0,
+  }));
+  renderOrders();
+}
+function renderOrders() {
+  const el = $("#o-search");
+  const q = (el ? el.value : "").toLowerCase();
+  let rows = orders.filter(o => !q || (o.code + " " + o.client_name).toLowerCase().includes(q));
+  const body = $("#order-rows");
+  if (!body) return;
+  if (!rows.length) { body.innerHTML = '<tr><td colspan="7" class="empty">No orders yet. Create the first one with "+ Create Order".</td></tr>'; return; }
+  body.innerHTML = rows.map(o => `
+    <tr style="cursor:pointer" onclick="openOrderDetail('${o.id}')">
+      <td><b style="color:var(--accent2)">${esc(o.code)}</b></td>
+      <td>${esc(o.client_name || "—")}</td>
+      <td class="small">${fmtDate(o.order_date)}</td>
+      <td>${o.stage_name ? `<span class="badge mid">${esc(o.stage_name)}</span>` : '<span class="small">—</span>'}</td>
+      <td>${o.units}</td>
+      <td>${money(o.total)}</td>
+      <td onclick="event.stopPropagation()">
+        <button class="btn small" onclick="openOrderForm('${o.id}')">Edit</button>
+        <button class="btn danger small" onclick="deleteOrder('${o.id}')">Delete</button>
+      </td>
+    </tr>`).join("");
+}
+function openOrderForm(id) {
+  const o = id ? orders.find(x => x.id === id) : null;
+  orderItemRows = [];
+  $("#modal-order-form-body").innerHTML = `
+    <button class="close" onclick="closeAllModals()">×</button>
+    <h2>${o ? "Edit Order" : "Create Order"}</h2>
+    <div class="formgrid">
+      <div><label>Client</label>
+        <div style="display:flex;gap:6px">
+          <select id="of-client" style="flex:1">
+            <option value="">— no client —</option>
+            ${clients.map(c => `<option value="${c.id}" ${o?.client_id === c.id ? "selected" : ""}>${esc(c.name)}</option>`).join("")}
+          </select>
+          <button type="button" class="btn small" onclick="quickAddClient()">+ Client</button>
+        </div>
+      </div>
+      <div><label>Order date</label><input type="date" id="of-date" value="${o ? o.order_date : new Date().toISOString().slice(0, 10)}"></div>
+      <div><label>Production stage <a href="#" onclick="openProductionStageManager();return false" style="font-weight:400;font-size:11px;margin-left:8px">⚙ Manage stages</a></label>
+        <select id="of-stage">
+          <option value="">— none —</option>
+          ${productionStages.map(s => `<option value="${s.id}" ${o?.production_stage_id === s.id ? "selected" : ""}>${esc(s.name)}</option>`).join("")}
+        </select>
+      </div>
+      <div class="full"><label>Notes</label><textarea id="of-notes" rows="2">${o ? esc(o.notes) : ""}</textarea></div>
+    </div>
+    <label>Items</label>
+    <div class="hint" style="margin:0 0 6px">Only products that have completed the design path (a design stage flagged "Final") can be added here.</div>
+    <div class="pfz-list" id="of-items"></div>
+    <button type="button" class="btn small" onclick="addOrderItemRow()">+ Add Item</button>
+    <div style="display:flex;justify-content:flex-end;margin:10px 0;font-size:16px"><b>Total: <span id="of-total">$0.00</span></b></div>
+    <div style="margin-top:10px;display:flex;gap:8px">
+      <button class="btn primary" id="of-save-btn" onclick="saveOrder('${o ? o.id : ""}')">Save Order</button>
+      <button class="btn" onclick="closeAllModals()">Cancel</button>
+    </div>
+    ${o ? `<div class="hint" style="margin-top:10px">Code: <b>${esc(o.code)}</b></div>` : `<div class="hint" style="margin-top:10px">The code is generated automatically on save.</div>`}
+  `;
+  closeAllModals();
+  $("#modal-order-form").classList.add("show");
+  if (id) {
+    (async () => {
+      const { data } = await sb.from("topstone_order_items").select("*").eq("order_id", id).order("sort_order");
+      orderItemRows = (data || []).map(it => ({
+        product_id: it.product_id, code: it.product_code_snapshot,
+        size: it.size || "", quantity: it.quantity || 1, gender: it.gender || "",
+        unit_price: it.unit_price ?? "", note: it.note || "",
+      }));
+      renderOrderItemRows();
+    })();
+  } else {
+    addOrderItemRow();
+  }
+}
+function renderOrderItemRows() {
+  $("#of-items").innerHTML = orderItemRows.map((it, i) => `
+    <div class="zone-row" style="grid-template-columns:1.5fr .7fr .7fr .9fr .9fr auto">
+      <div class="autocomplete">
+        <label style="margin:0 0 3px">Product (approved)</label>
+        <input value="${it.code ? esc(it.code + " — " + ((products.find(p => p.id === it.product_id) || {}).name || "")) : ""}"
+               placeholder="Search approved products…"
+               oninput="orderProductAutocomplete(this, ${i})" onfocus="orderProductAutocomplete(this, ${i})">
+        <div class="ac-list" id="oi-ac-list-${i}"></div>
+      </div>
+      <div><label style="margin:0 0 3px">Size</label>
+        <select onchange="orderItemRows[${i}].size=this.value">
+          <option value="">—</option>
+          ${SIZE_OPTIONS.map(sz => `<option value="${sz}" ${it.size === sz ? "selected" : ""}>${sz}</option>`).join("")}
+        </select>
+      </div>
+      <div><label style="margin:0 0 3px">Qty</label><input type="number" min="1" step="1" value="${it.quantity ?? 1}" oninput="orderItemRows[${i}].quantity=parseInt(this.value)||1;updateOrderFormTotal()"></div>
+      <div><label style="margin:0 0 3px">Gender</label>
+        <select onchange="orderItemRows[${i}].gender=this.value">
+          <option value="">—</option>
+          ${GENDER_OPTIONS.map(g => `<option value="${g}" ${it.gender === g ? "selected" : ""}>${g}</option>`).join("")}
+        </select>
+      </div>
+      <div><label style="margin:0 0 3px">Unit price</label><input type="number" min="0" step="0.01" value="${it.unit_price ?? ""}" oninput="orderItemRows[${i}].unit_price=this.value;updateOrderFormTotal()"></div>
+      <button type="button" class="btn danger small" onclick="removeOrderItemRow(${i})">×</button>
+    </div>`).join("") || '<div class="small">No items added.</div>';
+  updateOrderFormTotal();
+}
+function addOrderItemRow() {
+  orderItemRows.push({ product_id: null, code: "", size: "", quantity: 1, gender: "", unit_price: "", note: "" });
+  renderOrderItemRows();
+}
+function removeOrderItemRow(i) { orderItemRows.splice(i, 1); renderOrderItemRows(); }
+function orderProductAutocomplete(input, i) {
+  const q = input.value.toLowerCase();
+  const list = $("#oi-ac-list-" + i);
+  const approved = approvedProductOptions();
+  const matches = approved.filter(x => !q || (x.code + " " + x.name).toLowerCase().includes(q)).slice(0, 30);
+  list.innerHTML = matches.map(x => `<div class="ac-item" onmousedown="selectOrderItemProduct(${i}, '${x.id}')">${esc(x.code)} — ${esc(x.name || "")}</div>`).join("") || '<div class="ac-item">No approved products found</div>';
+  list.classList.add("show");
+  input.onblur = () => setTimeout(() => list.classList.remove("show"), 200);
+}
+function selectOrderItemProduct(i, productId) {
+  const p = products.find(x => x.id === productId);
+  if (!p) return;
+  orderItemRows[i].product_id = p.id;
+  orderItemRows[i].code = p.code;
+  renderOrderItemRows();
+}
+function updateOrderFormTotal() {
+  const total = orderItemRows.reduce((s, it) => s + (it.quantity || 0) * (parseFloat(it.unit_price) || 0), 0);
+  const el = $("#of-total");
+  if (el) el.textContent = money(total);
+}
+async function saveOrder(id) {
+  const btn = $("#of-save-btn"); btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> Saving…';
+  try {
+    const validItems = orderItemRows.filter(it => it.product_id && it.quantity > 0);
+    const payload = {
+      client_id: $("#of-client").value || null,
+      order_date: $("#of-date").value || new Date().toISOString().slice(0, 10),
+      production_stage_id: $("#of-stage").value || null,
+      notes: $("#of-notes").value.trim(),
+    };
+    let orderId = id, code;
+    if (id) {
+      const { error } = await sb.from("topstone_orders").update(payload).eq("id", id);
+      if (error) throw error;
+      code = orders.find(o => o.id === id).code;
+    } else {
+      const { data: codeData, error: codeErr } = await sb.rpc("topstone_next_order_code");
+      if (codeErr) throw codeErr;
+      code = codeData;
+      const { data, error } = await sb.from("topstone_orders").insert({ ...payload, code }).select().single();
+      if (error) throw error;
+      orderId = data.id;
+    }
+    await sb.from("topstone_order_items").delete().eq("order_id", orderId);
+    if (validItems.length) {
+      const { error: iErr } = await sb.from("topstone_order_items").insert(validItems.map((it, i) => ({
+        order_id: orderId, product_id: it.product_id, product_code_snapshot: it.code,
+        size: it.size || "", quantity: it.quantity || 1, gender: it.gender || "",
+        unit_price: it.unit_price !== "" ? parseFloat(it.unit_price) : null,
+        note: (it.note || "").trim(), sort_order: i,
+      })));
+      if (iErr) throw iErr;
+    }
+    toast(`Order ${code} saved ✓`);
+    closeAllModals();
+    await loadOrders();
+  } catch (e) {
+    toast("Error: " + e.message, true);
+  } finally {
+    btn.disabled = false; btn.textContent = "Save Order";
+  }
+}
+async function openOrderDetail(id) {
+  const o = orders.find(x => x.id === id);
+  if (!o) return;
+  const { data: items } = await sb.from("topstone_order_items").select("*").eq("order_id", id).order("sort_order");
+  const total = (items || []).reduce((s, it) => s + (it.quantity || 0) * (it.unit_price || 0), 0);
+  $("#modal-order-detail-body").innerHTML = `
+    <button class="close" onclick="closeAllModals()">×</button>
+    <h2>${esc(o.code)} <span style="color:var(--muted);font-weight:400">— ${esc(o.client_name || "No client")}</span></h2>
+    <div class="row-meta">
+      ${o.stage_name ? `<span class="badge mid">${esc(o.stage_name)}</span>` : ""}
+      <span class="small">${fmtDate(o.order_date)}</span>
+    </div>
+    ${o.notes ? `<p class="small">${esc(o.notes)}</p>` : ""}
+    <div class="table-wrap" style="margin-bottom:10px">
+      <table>
+        <thead><tr><th>Product</th><th>Size</th><th>Gender</th><th>Qty</th><th>Unit price</th><th>Subtotal</th></tr></thead>
+        <tbody>
+          ${(items || []).length ? (items || []).map(it => `<tr>
+            <td><b>${esc(it.product_code_snapshot)}</b></td>
+            <td>${esc(it.size || "—")}</td>
+            <td>${esc(it.gender || "—")}</td>
+            <td>${it.quantity}</td>
+            <td>${it.unit_price != null ? money(it.unit_price) : "—"}</td>
+            <td>${money((it.quantity || 0) * (it.unit_price || 0))}</td>
+          </tr>`).join("") : '<tr><td colspan="6" class="empty">No items.</td></tr>'}
+        </tbody>
+      </table>
+    </div>
+    <div style="display:flex;justify-content:flex-end;font-size:16px;margin-bottom:10px"><b>Total: ${money(total)}</b></div>
+    <div style="display:flex;gap:8px;margin-top:16px">
+      <button class="btn primary" onclick="closeAllModals();openOrderForm('${o.id}')">Edit</button>
+      <button class="btn small" onclick="exportOrderDetailXLS('${o.id}')">⬇ Download XLS</button>
+      <button class="btn danger" onclick="deleteOrder('${o.id}')">Delete</button>
+    </div>`;
+  closeAllModals();
+  $("#modal-order-detail").classList.add("show");
+}
+async function exportOrderDetailXLS(id) {
+  const o = orders.find(x => x.id === id);
+  if (!o) return;
+  const { data: items } = await sb.from("topstone_order_items").select("*").eq("order_id", id).order("sort_order");
+  const c = companyProfile || {};
+  const aoa = [];
+  aoa.push([c.company_name || "(no company name — set it up in 'Company Info')"]);
+  if (c.tax_id) aoa.push(["RFC / Tax ID:", c.tax_id]);
+  if (c.address) aoa.push(["Address:", c.address]);
+  if (c.phone) aoa.push(["Phone:", c.phone]);
+  if (c.email) aoa.push(["Email:", c.email]);
+  if (c.contact_name) aoa.push(["Contact:", c.contact_name]);
+  aoa.push(["Order:", o.code]);
+  aoa.push(["Client:", o.client_name || ""]);
+  aoa.push(["Order date:", o.order_date]);
+  aoa.push([]);
+  aoa.push(["Product", "Size", "Gender", "Unit Price", "Quantity", "Note", "Subtotal"]);
+  let total = 0, units = 0;
+  (items || []).forEach(it => {
+    const subtotal = (it.quantity || 0) * (it.unit_price || 0);
+    total += subtotal; units += (it.quantity || 0);
+    aoa.push([it.product_code_snapshot, it.size, it.gender, it.unit_price || 0, it.quantity, it.note, subtotal]);
+  });
+  aoa.push([]);
+  aoa.push(["", "", "", "Total units:", units, "", ""]);
+  aoa.push(["", "", "", "TOTAL:", "", "", total]);
+  const ws = XLSX.utils.aoa_to_sheet(aoa);
+  ws["!cols"] = [{ wch: 16 }, { wch: 8 }, { wch: 10 }, { wch: 12 }, { wch: 10 }, { wch: 24 }, { wch: 12 }];
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, "Order");
+  XLSX.writeFile(wb, `order_${o.code}.xlsx`);
+  toast("XLS generated ✓");
+}
+async function deleteOrder(id) {
+  const o = orders.find(x => x.id === id);
+  if (!o) return;
+  if (!confirm(`Delete order ${o.code}?`)) return;
+  const { error } = await sb.from("topstone_orders").delete().eq("id", id);
+  if (error) { toast("Error: " + error.message, true); return; }
+  toast("Order deleted");
+  closeAllModals();
+  await loadOrders();
+}
+
 // ---------- boot ----------
 (async function init() {
   await loadFabricFunctions();
+  await loadDesignStages();
+  await loadProductionStages();
   await loadPads();
   await loadEyewear();
   await loadCompanyProfile();
   await loadClients();
   await loadFabrics();
   await loadProducts();
+  await loadOrders();
 })();
