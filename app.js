@@ -2422,7 +2422,7 @@ async function openProductDetail(id) {
         return `<div class="pfz-item">
           ${zThumb}
           <div class="zn">${esc(z.zone_name)}</div>
-          <div style="flex:1"><b>${esc(z.fabric_code_snapshot)}</b> ${f ? "— " + esc(f.name) : ""}${z.color_name_snapshot ? ` · <span class="badge mid">${esc(z.color_name_snapshot)}</span>` : ""}${z.notes ? `<div class="small">${esc(z.notes)}</div>` : ""}</div>
+          <div style="flex:1"><b>${esc(z.fabric_code_snapshot)}</b> ${f ? "— " + esc(f.name) : ""}${z.color_name_snapshot ? ` · <span class="badge mid">${esc(z.color_name_snapshot)}${zColor && zColor.notes ? " — " + esc(zColor.notes) : ""}</span>` : ""}${z.notes ? `<div class="small">${esc(z.notes)}</div>` : ""}</div>
         </div>`;
       }).join("") || '<div class="small">No zones assigned.</div>'}
     </div>
