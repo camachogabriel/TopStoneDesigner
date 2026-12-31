@@ -2412,8 +2412,15 @@ async function openProductDetail(id) {
           </div>`;
         }
         const f = fabrics.find(x => x.id === z.fabric_id);
+        const zColor = f && z.color_id ? (f.colors || []).find(c => c.id === z.color_id) : null;
+        const zThumbUrl = (zColor && zColor.image_url) ? zColor.image_url : (f && f.images && f.images[0] ? f.images[0] : null);
+        const zThumb = zThumbUrl
+          ? `<img src="${esc(zThumbUrl)}" style="cursor:zoom-in" onclick="openImageLightbox('${esc(zThumbUrl)}')">`
+          : (zColor && zColor.color_hex
+            ? `<span class="swatch" style="width:44px;height:44px;border-radius:6px;background:${esc(zColor.color_hex)}"></span>`
+            : '<div style="width:44px;height:44px;background:#0b1219;border-radius:6px"></div>');
         return `<div class="pfz-item">
-          ${f && f.images[0] ? `<img src="${esc(f.images[0])}" style="cursor:zoom-in" onclick="openImageLightbox('${esc(f.images[0])}')">` : '<div style="width:44px;height:44px;background:#0b1219;border-radius:6px"></div>'}
+          ${zThumb}
           <div class="zn">${esc(z.zone_name)}</div>
           <div style="flex:1"><b>${esc(z.fabric_code_snapshot)}</b> ${f ? "— " + esc(f.name) : ""}${z.color_name_snapshot ? ` · <span class="badge mid">${esc(z.color_name_snapshot)}</span>` : ""}${z.notes ? `<div class="small">${esc(z.notes)}</div>` : ""}</div>
         </div>`;
