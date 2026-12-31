@@ -1570,14 +1570,20 @@ async function deleteProductionStage(id, name) {
 
 // =====================================================================
 // TEMPLATES — factory pattern files (PSD), identified by the factory's own
-// code, with a preview photo. A mother template is the blank base pattern
-// (no logos — it's just the garment cut/pattern as the factory supplies
-// it); sub-templates (parent_template_id) are variations of that base
-// pattern (e.g. a different panel layout), also without logos. A Product
+// code, with a preview photo. A template is the blank base pattern (no
+// logos — it's just the garment cut/pattern as the factory supplies it).
+// To make a variation (e.g. the same pattern 3cm shorter in the leg),
+// duplicate an existing template: this creates a brand-new, fully
+// independent template row (its own factory code and name, e.g.
+// TBD011-01 "Black Bib 3cm Short"), pre-filled with the same photo/PSD
+// so you only need to swap in the modified PSD. parent_template_id just
+// remembers which template it was duplicated from (an informational
+// "Based on" note) — it is NOT a nested hierarchy, and deleting the
+// original does not touch its duplicates (ON DELETE SET NULL). A Product
 // (garment design, below) is assigned a template so whoever is designing
 // it can open the linked PSD and add the actual sponsor/logo artwork.
 // =====================================================================
-let templateFormParentId = null;
+let templateDupSourceId = null;
 let templatePhotoFile = null, templatePhotoExisting = "", templatePhotoRemoved = false;
 let templatePsdFile = null, templatePsdExisting = "", templatePsdFileNameExisting = "", templatePsdRemoved = false;
 
@@ -1597,14 +1603,14 @@ function renderTemplateTypeSelect() {
   }
 }
 function templateOptionLabel(t) {
-  return t.factory_code + (t.name ? " — " + t.name : "") + (t.variant_label ? " (" + t.variant_label + ")" : "");
+  return t.factory_code + (t.name ? " — " + t.name : "");
 }
 function renderTemplates() {
   const q = ($("#tp-search").value || "").toLowerCase();
   const type = $("#tp-type").value;
   const grid = $("#template-grid");
   if (!grid) return;
-  let rows = templates.filter(t => !t.parent_template_id).filter(t => {
+  let rows = templates.filter(t => {
     if (type && t.garment_type !== type) return false;
     if (q && !(t.factory_code + " " + (t.name || "")).toLowerCase().includes(q)) return false;
     return true;
@@ -1612,7 +1618,7 @@ function renderTemplates() {
   if (!rows.length) { grid.innerHTML = '<div class="empty">No templates yet. Add the first one with "+ Add Template".</div>'; return; }
   const typeLabel = v => (PRODUCT_TYPES.find(x => x.value === v) || {}).label || v || "—";
   grid.innerHTML = rows.map(t => {
-    const subCount = templates.filter(x => x.parent_template_id === t.id).length;
+    const basedOn = t.parent_template_id ? templates.find(x => x.id === t.parent_template_id) : null;
     return `
     <div class="card">
       <div class="thumb" onclick="${t.photo_url ? `openImageLightbox('${esc(t.photo_url)}')` : `openTemplateDetail('${t.id}')`}">${t.photo_url ? `<img loading="lazy" src="${esc(t.photo_url)}">` : '<div class="noimg">No photo</div>'}</div>
@@ -1622,39 +1628,37 @@ function renderTemplates() {
         <div class="row-meta">
           <span class="badge mid">${esc(typeLabel(t.garment_type))}</span>
           ${t.psd_url ? '<span class="badge premium">PSD ✓</span>' : '<span class="badge review">No PSD</span>'}
-          ${subCount ? `<span class="badge cat-others">${subCount} sub-template${subCount > 1 ? "s" : ""}</span>` : ""}
+          ${basedOn ? `<span class="badge cat-others">Based on ${esc(basedOn.factory_code)}</span>` : ""}
         </div>
       </div>
     </div>`;
   }).join("");
 }
-function openTemplateForm(id, parentId) {
+function openTemplateForm(id, duplicateSourceId) {
   const t = id ? templates.find(x => x.id === id) : null;
-  const parent = parentId ? templates.find(x => x.id === parentId) : (t && t.parent_template_id ? templates.find(x => x.id === t.parent_template_id) : null);
-  templateFormParentId = parentId || (t ? t.parent_template_id : null) || null;
-  const isVariant = !!templateFormParentId;
+  const dupSource = duplicateSourceId ? templates.find(x => x.id === duplicateSourceId) : null;
+  templateDupSourceId = duplicateSourceId || null;
   templatePhotoFile = null;
-  templatePhotoExisting = t ? (t.photo_url || "") : "";
+  templatePhotoExisting = t ? (t.photo_url || "") : (dupSource ? (dupSource.photo_url || "") : "");
   templatePhotoRemoved = false;
   templatePsdFile = null;
-  templatePsdExisting = t ? (t.psd_url || "") : "";
-  templatePsdFileNameExisting = t ? (t.psd_file_name || "") : "";
+  templatePsdExisting = t ? (t.psd_url || "") : (dupSource ? (dupSource.psd_url || "") : "");
+  templatePsdFileNameExisting = t ? (t.psd_file_name || "") : (dupSource ? (dupSource.psd_file_name || "") : "");
   templatePsdRemoved = false;
   $("#modal-template-form-body").innerHTML = `
     <button class="close" onclick="closeAllModals()">×</button>
-    <h2>${t ? (isVariant ? "Edit Sub-template" : "Edit Template") : (isVariant ? "Add Sub-template" : "Add Template")}</h2>
-    ${isVariant ? `<div class="hint" style="margin:0 0 10px">${parent ? `Sub-template of <b>${esc(parent.factory_code)}</b> — ${esc(parent.name || "")}` : "Sub-template of the mother template"}. Base pattern only — no logos here.</div>` : '<div class="hint" style="margin:0 0 10px">This is the blank base pattern as supplied by the factory — do not add logos here; logos go on the Product once a template is assigned.</div>'}
+    <h2>${t ? "Edit Template" : (dupSource ? "Duplicate Template" : "Add Template")}</h2>
+    ${dupSource ? `<div class="hint" style="margin:0 0 10px">Duplicating <b>${esc(dupSource.factory_code)}</b> — ${esc(dupSource.name || "")} as a brand-new, independent template. Pre-filled with the same preview photo and PSD — give it its own factory code and name (e.g. ${esc(dupSource.factory_code)}-01), then upload the modified PSD once it's ready.</div>` : '<div class="hint" style="margin:0 0 10px">This is the blank base pattern as supplied by the factory — do not add logos here; logos go on the Product once a template is assigned.</div>'}
     <div class="formgrid">
-      <div><label>Factory code *</label><input id="tp-code" value="${t ? esc(t.factory_code) : ""}" placeholder="e.g. TBD011"></div>
+      <div><label>Factory code *</label><input id="tp-code" value="${t ? esc(t.factory_code) : ""}" placeholder="e.g. TBD011${dupSource ? "-01" : ""}"></div>
       <div><label>Garment type</label>
         <select id="tp-garment-type">
           <option value="">— not specified —</option>
-          ${PRODUCT_TYPES.map(pt => `<option value="${pt.value}" ${(t ? t.garment_type === pt.value : (parent && parent.garment_type === pt.value)) ? "selected" : ""}>${pt.label}</option>`).join("")}
+          ${PRODUCT_TYPES.map(pt => `<option value="${pt.value}" ${(t ? t.garment_type === pt.value : (dupSource && dupSource.garment_type === pt.value)) ? "selected" : ""}>${pt.label}</option>`).join("")}
         </select>
       </div>
-      <div class="full"><label>Name</label><input id="tp-name" value="${t ? esc(t.name) : ""}" placeholder="e.g. Cycling Bib Shorts"></div>
-      ${isVariant ? `<div class="full"><label>What's different about this sub-template</label><input id="tp-variant-label" value="${t ? esc(t.variant_label) : ""}" placeholder="e.g. Alternate panel layout"></div>` : ""}
-      <div class="full"><label>Description</label><textarea id="tp-desc" rows="2">${t ? esc(t.description) : ""}</textarea></div>
+      <div class="full"><label>Name</label><input id="tp-name" value="${t ? esc(t.name) : (dupSource ? esc((dupSource.name || "") + " (copy)") : "")}" placeholder="e.g. Cycling Bib Shorts"></div>
+      <div class="full"><label>Description</label><textarea id="tp-desc" rows="2">${t ? esc(t.description) : (dupSource ? esc(dupSource.description || "") : "")}</textarea></div>
       <div>
         <label>Preview photo</label>
         <div id="tp-photo-preview"></div>
@@ -1667,7 +1671,7 @@ function openTemplateForm(id, parentId) {
       </div>
     </div>
     <div style="margin-top:18px;display:flex;gap:8px">
-      <button class="btn primary" id="tp-save-btn" onclick="saveTemplate('${t ? t.id : ""}')">${isVariant ? "Save Sub-template" : "Save Template"}</button>
+      <button class="btn primary" id="tp-save-btn" onclick="saveTemplate('${t ? t.id : ""}')">${dupSource ? "Save Duplicate" : "Save Template"}</button>
       <button class="btn" onclick="closeAllModals()">Cancel</button>
     </div>
   `;
@@ -1725,14 +1729,14 @@ async function saveTemplate(id) {
   if (!code) { toast("Factory code is required", true); return; }
   const btn = $("#tp-save-btn"); btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> Saving…';
   try {
-    const variantLabelInput = $("#tp-variant-label");
+    const existingTemplate = id ? templates.find(x => x.id === id) : null;
+    const lineageId = templateDupSourceId || (existingTemplate ? existingTemplate.parent_template_id : null) || null;
     const payload = {
       factory_code: code,
       garment_type: $("#tp-garment-type").value || "",
       name: $("#tp-name").value.trim(),
       description: $("#tp-desc").value.trim(),
-      parent_template_id: templateFormParentId || null,
-      variant_label: variantLabelInput ? variantLabelInput.value.trim() : "",
+      parent_template_id: lineageId,
     };
     let templateId = id;
     if (id) {
@@ -1749,11 +1753,16 @@ async function saveTemplate(id) {
       const url = await uploadFile(BUCKET_TEMPLATES, path, templatePhotoFile);
       const { error: imgErr } = await sb.from("topstone_templates").update({ photo_url: url }).eq("id", templateId);
       if (imgErr) throw imgErr;
-      if (templatePhotoExisting) await removeStorageObject(BUCKET_TEMPLATES, templatePhotoExisting);
+      if (id && templatePhotoExisting) await removeStorageObject(BUCKET_TEMPLATES, templatePhotoExisting);
     } else if (templatePhotoRemoved && templatePhotoExisting) {
       const { error: clrErr } = await sb.from("topstone_templates").update({ photo_url: "" }).eq("id", templateId);
       if (clrErr) throw clrErr;
-      await removeStorageObject(BUCKET_TEMPLATES, templatePhotoExisting);
+      if (id) await removeStorageObject(BUCKET_TEMPLATES, templatePhotoExisting);
+    } else if (!id && templatePhotoExisting) {
+      // duplicate, pre-filled with the source's photo and not changed —
+      // point the new row at the same file, no re-upload and no touching the source's file
+      const { error: reuseErr } = await sb.from("topstone_templates").update({ photo_url: templatePhotoExisting }).eq("id", templateId);
+      if (reuseErr) throw reuseErr;
     }
     // psd
     if (templatePsdFile) {
@@ -1761,13 +1770,16 @@ async function saveTemplate(id) {
       const url = await uploadFile(BUCKET_TEMPLATES, path, templatePsdFile);
       const { error: psdErr } = await sb.from("topstone_templates").update({ psd_url: url, psd_file_name: templatePsdFile.name }).eq("id", templateId);
       if (psdErr) throw psdErr;
-      if (templatePsdExisting) await removeStorageObject(BUCKET_TEMPLATES, templatePsdExisting);
+      if (id && templatePsdExisting) await removeStorageObject(BUCKET_TEMPLATES, templatePsdExisting);
     } else if (templatePsdRemoved && templatePsdExisting) {
       const { error: clrErr } = await sb.from("topstone_templates").update({ psd_url: "", psd_file_name: "" }).eq("id", templateId);
       if (clrErr) throw clrErr;
-      await removeStorageObject(BUCKET_TEMPLATES, templatePsdExisting);
+      if (id) await removeStorageObject(BUCKET_TEMPLATES, templatePsdExisting);
+    } else if (!id && templatePsdExisting) {
+      const { error: reuseErr } = await sb.from("topstone_templates").update({ psd_url: templatePsdExisting, psd_file_name: templatePsdFileNameExisting }).eq("id", templateId);
+      if (reuseErr) throw reuseErr;
     }
-    toast(`${templateFormParentId ? "Sub-template" : "Template"} ${code} saved ✓`);
+    toast(`${templateDupSourceId ? "Duplicate" : "Template"} ${code} saved ✓`);
     closeAllModals();
     await loadTemplates();
     await loadProducts(); // refresh template pickers/labels shown on products
@@ -1781,35 +1793,26 @@ function openTemplateDetail(id) {
   const t = templates.find(x => x.id === id);
   if (!t) return;
   const typeLabel = (PRODUCT_TYPES.find(x => x.value === t.garment_type) || {}).label || t.garment_type || "—";
-  const subTemplates = templates.filter(x => x.parent_template_id === id);
-  const parent = t.parent_template_id ? templates.find(x => x.id === t.parent_template_id) : null;
+  const basedOn = t.parent_template_id ? templates.find(x => x.id === t.parent_template_id) : null;
+  const derivedInto = templates.filter(x => x.parent_template_id === id);
   const usedBy = products.filter(p => p.template_id === id);
   $("#modal-template-detail-body").innerHTML = `
     <button class="close" onclick="closeAllModals()">×</button>
     <h2>${esc(t.factory_code)} <span style="color:var(--muted);font-weight:400">— ${esc(t.name || typeLabel)}</span></h2>
     <div class="row-meta">
       <span class="badge mid">${esc(typeLabel)}</span>
-      ${parent ? `<span class="badge cat-others">Sub-template of ${esc(parent.factory_code)}</span>` : ""}
+      ${t.psd_url ? '<span class="badge premium">PSD ✓</span>' : '<span class="badge review">No PSD</span>'}
     </div>
-    ${t.variant_label ? `<p class="small"><b>Difference from mother template:</b> ${esc(t.variant_label)}</p>` : ""}
+    ${basedOn ? `<p class="small">Based on <a href="#" onclick="closeAllModals();openTemplateDetail('${basedOn.id}');return false">${esc(basedOn.factory_code)} — ${esc(basedOn.name || "")}</a></p>` : ""}
     ${t.description ? `<p class="small">${esc(t.description)}</p>` : ""}
     ${t.photo_url ? `<div class="gallery"><img src="${esc(t.photo_url)}" onclick="openImageLightbox('${esc(t.photo_url)}')"></div>` : ""}
     <label>PSD file</label>
     <div>${t.psd_url ? `<span class="filepill">🎨 <a href="${esc(t.psd_url)}" target="_blank">${esc(t.psd_file_name || "template.psd")}</a></span>` : '<div class="small">No PSD uploaded yet.</div>'}</div>
     ${usedBy.length ? `<div class="small" style="margin-top:10px">Used by ${usedBy.length} product${usedBy.length > 1 ? "s" : ""}: ${usedBy.map(p => esc(p.code)).join(", ")}</div>` : ""}
-    ${!t.parent_template_id ? `
-    <label style="margin-top:14px">Sub-templates</label>
-    <div class="pfz-list">
-      ${subTemplates.length ? subTemplates.map(s => `<div class="pfz-item" style="cursor:pointer" onclick="closeAllModals();openTemplateDetail('${s.id}')">
-        ${s.photo_url ? `<img src="${esc(s.photo_url)}">` : '<div style="width:44px;height:44px;background:#0b1219;border-radius:6px"></div>'}
-        <div class="zn">${esc(s.factory_code)}</div>
-        <div style="flex:1"><b>${esc(s.name || "—")}</b>${s.variant_label ? `<div class="small">${esc(s.variant_label)}</div>` : ""}</div>
-      </div>`).join("") : '<div class="small">No sub-templates yet.</div>'}
-    </div>
-    <button class="btn small" onclick="closeAllModals();openTemplateForm(null, '${t.id}')">+ Add Sub-template</button>
-    ` : ""}
+    ${derivedInto.length ? `<div class="small" style="margin-top:10px">Duplicated into: ${derivedInto.map(d => `<a href="#" onclick="closeAllModals();openTemplateDetail('${d.id}');return false">${esc(d.factory_code)}</a>`).join(", ")}</div>` : ""}
     <div style="display:flex;gap:8px;margin-top:16px">
       <button class="btn primary" onclick="closeAllModals();openTemplateForm('${t.id}')">Edit</button>
+      <button class="btn" onclick="closeAllModals();openTemplateForm(null,'${t.id}')">⧉ Duplicate</button>
       <button class="btn danger" onclick="deleteTemplate('${t.id}')">Delete</button>
     </div>`;
   closeAllModals();
@@ -1818,17 +1821,14 @@ function openTemplateDetail(id) {
 async function deleteTemplate(id) {
   const t = templates.find(x => x.id === id);
   if (!t) return;
-  const subTemplates = templates.filter(x => x.parent_template_id === id);
-  const confirmMsg = subTemplates.length
-    ? `Delete template ${t.factory_code} and its ${subTemplates.length} sub-template(s)? Products using it will be left without a template.`
-    : `Delete template ${t.factory_code}? Products using it will be left without a template.`;
+  const derivedInto = templates.filter(x => x.parent_template_id === id);
+  const usedBy = products.filter(p => p.template_id === id);
+  let confirmMsg = `Delete template ${t.factory_code}?`;
+  if (usedBy.length) confirmMsg += ` ${usedBy.length} product(s) using it will be left without a template.`;
+  if (derivedInto.length) confirmMsg += ` ${derivedInto.length} template(s) duplicated from it keep their own copy — they'll just lose the "Based on" reference.`;
   if (!confirm(confirmMsg)) return;
-  const allIds = [id, ...subTemplates.map(s => s.id)];
-  for (const tid of allIds) {
-    const tt = templates.find(x => x.id === tid);
-    if (tt && tt.photo_url) await removeStorageObject(BUCKET_TEMPLATES, tt.photo_url);
-    if (tt && tt.psd_url) await removeStorageObject(BUCKET_TEMPLATES, tt.psd_url);
-  }
+  if (t.photo_url) await removeStorageObject(BUCKET_TEMPLATES, t.photo_url);
+  if (t.psd_url) await removeStorageObject(BUCKET_TEMPLATES, t.psd_url);
   const { error } = await sb.from("topstone_templates").delete().eq("id", id);
   if (error) { toast("Error: " + error.message, true); return; }
   toast("Template deleted");
@@ -1955,7 +1955,7 @@ function openProductForm(id, parentId, duplicateSourceId) {
   const isVariant = !!productFormParentId;
   $("#modal-product-form-body").innerHTML = `
     <button class="close" onclick="closeAllModals()">×</button>
-    <h2>${p ? (isVariant ? "Edit Variant" : "Edit Template") : (isVariant ? "Add Variant" : (dupSource ? "Duplicate Product" : "Create Product"))}</h2>
+    <h2>${p ? (isVariant ? "Edit Variant" : "Edit Product") : (isVariant ? "Add Variant" : (dupSource ? "Duplicate Product" : "Create Product"))}</h2>
     ${isVariant ? `<div class="hint" style="margin:0 0 10px">${parent ? `Variant (sub-code) of <b>${esc(parent.code)}</b> — ${esc(parent.name || "")}. Pre-filled from the parent — just change what's different.` : "Variant (sub-code) of the parent template"}</div>` : ""}
     ${dupSource ? `<div class="hint" style="margin:0 0 10px">Duplicating <b>${esc(dupSource.code)}</b> — ${esc(dupSource.name || "")} as a brand-new product. Pre-filled with the same zones/logos/features — just change what's different (e.g. the color) and save.</div>` : ""}
     <div class="formgrid">
