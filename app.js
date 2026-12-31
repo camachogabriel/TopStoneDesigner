@@ -24,6 +24,14 @@ const PRODUCT_TYPES = [
 
 const SIZE_OPTIONS = ["2XS", "XS", "S", "M", "L", "XL", "2XL", "3XL"];
 const GENDER_OPTIONS = ["Men", "Women", "Unisex"];
+// Product codes are BASE + gender letter (e.g. base "TP-BIB001" -> code "TP-BIB001M").
+// This lets a Men's/Women's pair of the same design share one base number instead of
+// consuming two — see "+ Add Variant" in saveProduct(), which reuses the parent's base_code.
+function genderCodeLetter(g) {
+  if (g === "Men") return "M";
+  if (g === "Women") return "W";
+  return "";
+}
 
 // fabricFunctions is now DB-backed (topstone_fabric_functions) instead of a hardcoded list,
 // so the user can add/rename/delete characteristics from the UI. Loaded via loadFabricFunctions().
@@ -2274,16 +2282,26 @@ async function saveProduct(id) {
       parent_product_id: productFormParentId || null,
       variant_label: variantLabelInput ? variantLabelInput.value.trim() : "",
     };
-    let productId = id, code;
+    let productId = id, code, baseCode;
     if (id) {
-      const { error } = await sb.from("topstone_products").update(payload).eq("id", id);
+      const existing = products.find(p => p.id === id);
+      baseCode = existing.base_code || existing.code;
+      code = baseCode + genderCodeLetter(payload.gender);
+      const { error } = await sb.from("topstone_products").update({ ...payload, code }).eq("id", id);
       if (error) throw error;
-      code = products.find(p => p.id === id).code;
     } else {
-      const { data: codeData, error: codeErr } = await sb.rpc("topstone_next_product_code", { p_type: type });
-      if (codeErr) throw codeErr;
-      code = codeData;
-      const { data, error } = await sb.from("topstone_products").insert({ ...payload, code }).select().single();
+      const parent = productFormParentId ? products.find(p => p.id === productFormParentId) : null;
+      if (parent) {
+        // "+ Add Variant" of an existing design (e.g. the Women's version of a Men's bib) —
+        // reuse the parent's base number instead of pulling a new one from the counter.
+        baseCode = parent.base_code || parent.code;
+      } else {
+        const { data: codeData, error: codeErr } = await sb.rpc("topstone_next_product_code", { p_type: type });
+        if (codeErr) throw codeErr;
+        baseCode = codeData;
+      }
+      code = baseCode + genderCodeLetter(payload.gender);
+      const { data, error } = await sb.from("topstone_products").insert({ ...payload, code, base_code: baseCode }).select().single();
       if (error) throw error;
       productId = data.id;
     }
