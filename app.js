@@ -6,6 +6,7 @@ const BUCKET_PRODUCTS = "topstone-products";
 const BUCKET_PADS = "topstone-pads";
 const BUCKET_EYEWEAR = "topstone-eyewear";
 const BUCKET_TEMPLATES = "topstone-templates";
+const BUCKET_MATERIALS = "topstone-materials";
 
 const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
@@ -50,6 +51,15 @@ const PAD_HOURS_OPTIONS = ["Up to 3h", "3-5h", "5-8h", "8h+ / Ultra"];
 const PAD_ATTACHMENT_OPTIONS = ["Sewn-in", "Heat-sealed / bonded"];
 const PAD_TREATMENT_OPTIONS = ["Antibacterial", "Quick-dry", "Thermal control", "Anti-chafe (wings)"];
 
+// Materials catalog (topstone_materials) — bands/grippers and zippers sourced from our own
+// factory's public materials listing (tarstone.com). A peer catalog to Fabrics/Pads: assigned
+// into products as a simple list (see productMaterialRows), not created as products themselves.
+const MATERIAL_CATEGORIES = [
+  { value: "bands_gripper", label: "Bands & Gripper" },
+  { value: "zipper", label: "Zippers" },
+];
+function materialCategoryLabel(v) { return (MATERIAL_CATEGORIES.find(c => c.value === v) || {}).label || v || "—"; }
+
 let fabrics = [];       // cache: [{...fabric, images:[url,...]}]
 let pads = [];           // cache: [{...pad}] — topstone_pads, assigned into products by zone
 let eyewear = [];        // cache: [{...eyewear model, images:[url,...], variants:[...]}]
@@ -57,6 +67,7 @@ let companyProfile = null;
 let clients = [];
 let products = [];      // [{...product, client_name, zone_count, file_count}]
 let templates = [];     // [{...template}] — factory PSD base patterns, topstone_templates
+let materials = [];     // [{...material}] — topstone_materials (bands/grippers, zippers)
 
 // ---------- helpers ----------
 function $(sel, root) { return (root || document).querySelector(sel); }
@@ -1846,6 +1857,169 @@ async function deleteTemplate(id) {
 }
 
 // =====================================================================
+// MATERIALS — peer catalog to Fabrics/Pads: bands/grippers and zippers from our
+// own factory's materials listing (tarstone.com). Assigned into products as a
+// simple list with notes (see productMaterialRows in PRODUCTS below) — a product
+// can use several materials, unlike the single-select Template field.
+// =====================================================================
+async function loadMaterials() {
+  const grid = $("#material-grid");
+  if (grid) grid.innerHTML = '<div class="empty">Loading materials…</div>';
+  const { data, error } = await sb.from("topstone_materials").select("*").order("category").order("code");
+  if (error) { toast("Error loading materials: " + error.message, true); return; }
+  materials = data || [];
+  renderMaterials();
+}
+function materialOptionLabel(m) { return m.code + (m.name ? " — " + m.name : ""); }
+function renderMaterials() {
+  const grid = $("#material-grid");
+  if (!grid) return;
+  const q = ($("#mt-search").value || "").toLowerCase();
+  const cat = $("#mt-category") ? $("#mt-category").value : "";
+  let rows = materials.filter(m => {
+    if (cat && m.category !== cat) return false;
+    if (q && !(m.code + " " + m.name).toLowerCase().includes(q)) return false;
+    return true;
+  });
+  if (!rows.length) { grid.innerHTML = '<div class="empty">No materials yet. Add the first one with "+ Add Material".</div>'; return; }
+  grid.innerHTML = rows.map(m => `
+    <div class="card">
+      <div class="thumb" onclick="${m.image_url ? `openImageLightbox('${esc(m.image_url)}')` : `openMaterialDetail('${m.id}')`}">${m.image_url ? `<img loading="lazy" src="${esc(m.image_url)}">` : '<div class="noimg">No image</div>'}</div>
+      <div class="body" onclick="openMaterialDetail('${m.id}')">
+        <div class="code">${esc(m.code)}</div>
+        <div class="name">${esc(m.name || "—")}</div>
+        <div class="row-meta"><span class="badge mid">${esc(materialCategoryLabel(m.category))}</span></div>
+      </div>
+    </div>`).join("");
+}
+let materialPhotoFile = null, materialPhotoExisting = "", materialPhotoRemoved = false;
+function openMaterialForm(id) {
+  const m = id ? materials.find(x => x.id === id) : null;
+  materialPhotoFile = null;
+  materialPhotoExisting = m ? (m.image_url || "") : "";
+  materialPhotoRemoved = false;
+  $("#modal-material-form-body").innerHTML = `
+    <button class="close" onclick="closeAllModals()">×</button>
+    <h2>${m ? "Edit Material" : "Add Material"}</h2>
+    <div class="formgrid">
+      <div><label>Factory code *</label><input id="mt-code-field" value="${m ? esc(m.code) : ""}" placeholder="e.g. FL07054"></div>
+      <div><label>Category</label>
+        <select id="mt-category-field">
+          ${MATERIAL_CATEGORIES.map(c => `<option value="${c.value}" ${m?.category === c.value ? "selected" : ""}>${c.label}</option>`).join("")}
+        </select>
+      </div>
+      <div class="full"><label>Name</label><input id="mt-name-field" value="${m ? esc(m.name) : ""}" placeholder="e.g. Plain Knit Glue-Dropped Webbing"></div>
+      <div class="full"><label>Description</label><textarea id="mt-desc-field" rows="2">${m ? esc(m.description) : ""}</textarea></div>
+      <div>
+        <label>Photo</label>
+        <div id="mt-photo-preview"></div>
+        <input type="file" accept="image/*" onchange="stageMaterialPhoto(this.files[0])">
+      </div>
+    </div>
+    <div style="margin-top:18px;display:flex;gap:8px">
+      <button class="btn primary" id="mt-save-btn" onclick="saveMaterial('${m ? m.id : ""}')">Save Material</button>
+      <button class="btn" onclick="closeAllModals()">Cancel</button>
+    </div>
+  `;
+  closeAllModals();
+  $("#modal-material-form").classList.add("show");
+  renderMaterialPhotoPreview();
+}
+function renderMaterialPhotoPreview() {
+  const el = $("#mt-photo-preview");
+  if (!el) return;
+  if (materialPhotoFile) {
+    el.innerHTML = `<div class="small">New photo staged: ${esc(materialPhotoFile.name)}</div>`;
+  } else if (materialPhotoExisting && !materialPhotoRemoved) {
+    el.innerHTML = `<div style="position:relative;width:120px"><img src="${esc(materialPhotoExisting)}" style="width:120px;height:120px;object-fit:cover;border-radius:8px;cursor:zoom-in" onclick="openImageLightbox('${esc(materialPhotoExisting)}')"><button type="button" class="btn danger small" style="position:absolute;top:4px;right:4px;padding:2px 6px" onclick="removeMaterialPhoto()">×</button></div>`;
+  } else {
+    el.innerHTML = '<div class="small">No photo yet.</div>';
+  }
+}
+function stageMaterialPhoto(file) {
+  if (!file) return;
+  materialPhotoFile = file;
+  materialPhotoRemoved = false;
+  renderMaterialPhotoPreview();
+}
+function removeMaterialPhoto() {
+  materialPhotoRemoved = true;
+  materialPhotoFile = null;
+  renderMaterialPhotoPreview();
+}
+async function saveMaterial(id) {
+  const code = $("#mt-code-field").value.trim();
+  if (!code) { toast("Factory code is required", true); return; }
+  const btn = $("#mt-save-btn"); btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> Saving…';
+  try {
+    const payload = {
+      code,
+      category: $("#mt-category-field").value,
+      name: $("#mt-name-field").value.trim(),
+      description: $("#mt-desc-field").value.trim(),
+    };
+    let materialId = id;
+    if (id) {
+      const { error } = await sb.from("topstone_materials").update(payload).eq("id", id);
+      if (error) throw error;
+    } else {
+      const { data, error } = await sb.from("topstone_materials").insert(payload).select().single();
+      if (error) throw error;
+      materialId = data.id;
+    }
+    if (materialPhotoFile) {
+      const path = `${$("#mt-category-field").value}/${code}_${Date.now()}_${slugFile(materialPhotoFile.name)}`;
+      const url = await uploadFile(BUCKET_MATERIALS, path, materialPhotoFile);
+      const { error: imgErr } = await sb.from("topstone_materials").update({ image_url: url }).eq("id", materialId);
+      if (imgErr) throw imgErr;
+      if (id && materialPhotoExisting) await removeStorageObject(BUCKET_MATERIALS, materialPhotoExisting);
+    } else if (materialPhotoRemoved && materialPhotoExisting) {
+      const { error: clrErr } = await sb.from("topstone_materials").update({ image_url: "" }).eq("id", materialId);
+      if (clrErr) throw clrErr;
+      if (id) await removeStorageObject(BUCKET_MATERIALS, materialPhotoExisting);
+    }
+    toast(`Material ${code} saved ✓`);
+    closeAllModals();
+    await loadMaterials();
+    await loadProducts(); // refresh material pickers/labels shown on products
+  } catch (e) {
+    toast("Error: " + e.message, true);
+  } finally {
+    btn.disabled = false; btn.textContent = "Save Material";
+  }
+}
+function openMaterialDetail(id) {
+  const m = materials.find(x => x.id === id);
+  if (!m) return;
+  const usedBy = products.filter(p => (p.material_ids || []).includes(id));
+  $("#modal-material-detail-body").innerHTML = `
+    <button class="close" onclick="closeAllModals()">×</button>
+    <h2>${esc(m.code)} <span style="color:var(--muted);font-weight:400">— ${esc(m.name || "Material")}</span></h2>
+    <div class="row-meta"><span class="badge mid">${esc(materialCategoryLabel(m.category))}</span></div>
+    ${m.description ? `<p class="small">${esc(m.description)}</p>` : ""}
+    ${m.image_url ? `<div class="gallery"><img src="${esc(m.image_url)}" onclick="openImageLightbox('${esc(m.image_url)}')"></div>` : ""}
+    ${usedBy.length ? `<div class="small" style="margin-top:10px">Used by ${usedBy.length} product${usedBy.length > 1 ? "s" : ""}: ${usedBy.map(p => esc(p.code)).join(", ")}</div>` : ""}
+    <div style="display:flex;gap:8px;margin-top:16px">
+      <button class="btn primary" onclick="closeAllModals();openMaterialForm('${m.id}')">Edit</button>
+      <button class="btn danger" onclick="deleteMaterial('${m.id}')">Delete</button>
+    </div>`;
+  closeAllModals();
+  $("#modal-material-detail").classList.add("show");
+}
+async function deleteMaterial(id) {
+  const m = materials.find(x => x.id === id);
+  if (!m) return;
+  if (!confirm(`Delete material ${m.code}? Any products using it will keep the material's code/notes but lose the catalog link.`)) return;
+  if (m.image_url) await removeStorageObject(BUCKET_MATERIALS, m.image_url);
+  const { error } = await sb.from("topstone_materials").delete().eq("id", id);
+  if (error) { toast("Error: " + error.message, true); return; }
+  toast("Material deleted");
+  closeAllModals();
+  await loadMaterials();
+  await loadProducts();
+}
+
+// =====================================================================
 // PRODUCTS — garment designs. A product here is the garment DESIGN:
 // optional factory Template (PSD pattern) assignment, fabric/pad zones
 // (with an optional color pick), logos, accessories/features, and a
@@ -1863,11 +2037,13 @@ async function loadProducts() {
   const { data: logos } = await sb.from("topstone_product_logos").select("product_id");
   const { data: features } = await sb.from("topstone_product_features").select("product_id");
   const { data: files } = await sb.from("topstone_product_files").select("product_id");
-  const zoneCounts = {}, logoCounts = {}, featureCounts = {}, fileCounts = {};
+  const { data: pmats } = await sb.from("topstone_product_materials").select("product_id, material_id");
+  const zoneCounts = {}, logoCounts = {}, featureCounts = {}, fileCounts = {}, materialMap = {};
   (zones || []).forEach(z => zoneCounts[z.product_id] = (zoneCounts[z.product_id] || 0) + 1);
   (logos || []).forEach(l => logoCounts[l.product_id] = (logoCounts[l.product_id] || 0) + 1);
   (features || []).forEach(f => featureCounts[f.product_id] = (featureCounts[f.product_id] || 0) + 1);
   (files || []).forEach(f => fileCounts[f.product_id] = (fileCounts[f.product_id] || 0) + 1);
+  (pmats || []).forEach(m => { if (m.material_id) (materialMap[m.product_id] = materialMap[m.product_id] || []).push(m.material_id); });
   products = (data || []).map(p => {
     const stage = designStages.find(s => s.id === p.design_stage_id);
     return {
@@ -1879,6 +2055,7 @@ async function loadProducts() {
       logo_count: logoCounts[p.id] || 0,
       feature_count: featureCounts[p.id] || 0,
       file_count: fileCounts[p.id] || 0,
+      material_ids: materialMap[p.id] || [],
     };
   });
   renderProductTypeSelect();
@@ -1934,6 +2111,7 @@ function renderProducts() {
 }
 
 let productZoneRows = [];     // [{item_type, fabric_id, pad_id, code, zone_name, notes, color_id, color_name_snapshot}]
+let productMaterialRows = []; // [{material_id, code, notes}]
 let productLogoRows = [];     // [{location, size_text, notes, existingUrl, newFile}]
 let productFeatureRows = [];  // [{name, location, notes}]
 let productFiles = [];        // existing: [{id,file_url,file_name,file_type}]
@@ -1953,6 +2131,7 @@ function openProductForm(id, parentId, duplicateSourceId) {
   const prefill = p || parent || dupSource;
   productFormParentId = parentId || (p ? p.parent_product_id : null) || null;
   productZoneRows = [];
+  productMaterialRows = [];
   productLogoRows = [];
   productFeatureRows = [];
   productNewFiles = [];
@@ -2014,6 +2193,11 @@ function openProductForm(id, parentId, duplicateSourceId) {
     <div class="pfz-list" id="pf-zones"></div>
     <button type="button" class="btn small" onclick="addZoneRow()">+ Add Zone</button>
 
+    <label style="margin-top:18px">Materials (bands, grippers, zippers) <a href="#" onclick="closeAllModals();switchView('materiales');return false" style="font-weight:400;font-size:11px;margin-left:8px">⚙ Manage materials</a></label>
+    <div class="hint" style="margin:0 0 6px">Search by factory code or name. A product can use several materials (e.g. a shoulder-strap band plus a reverse-coil zipper).</div>
+    <div class="pfz-list" id="pf-materials"></div>
+    <button type="button" class="btn small" onclick="addMaterialRow()">+ Add Material</button>
+
     <label style="margin-top:18px">Logos</label>
     <div class="hint" style="margin:0 0 6px">Location and size of each logo/print, with artwork if you have it.</div>
     <div id="pf-logos"></div>
@@ -2052,6 +2236,10 @@ function openProductForm(id, parentId, duplicateSourceId) {
         zone_name: z.zone_name, notes: z.notes || "",
         color_id: z.color_id || null, color_name_snapshot: z.color_name_snapshot || "",
       }));
+      const { data: mdata } = await sb.from("topstone_product_materials").select("*").eq("product_id", prefillSourceId).order("sort_order");
+      productMaterialRows = (mdata || []).map(m => ({
+        material_id: m.material_id, code: m.material_code_snapshot || "", notes: m.notes || "",
+      }));
       const { data: ldata } = await sb.from("topstone_product_logos").select("*").eq("product_id", prefillSourceId).order("sort_order");
       productLogoRows = (ldata || []).map(l => ({
         location: l.location || "", size_text: l.size_text || "", notes: l.notes || "",
@@ -2066,11 +2254,13 @@ function openProductForm(id, parentId, duplicateSourceId) {
         renderExistingFiles();
       }
       renderZoneRows();
+      renderMaterialRows();
       renderLogoRows();
       renderFeatureRows();
     })();
   } else {
     addZoneRow();
+    renderMaterialRows();
   }
 }
 function renderMainImagePreview() {
@@ -2199,6 +2389,51 @@ function selectItemForZone(i, itemId) {
   productZoneRows[i].color_name_snapshot = "";
   renderZoneRows();
 }
+function renderMaterialRows() {
+  const el = $("#pf-materials");
+  if (!el) return;
+  el.innerHTML = productMaterialRows.map((m, i) => {
+    const mat = m.material_id ? materials.find(x => x.id === m.material_id) : null;
+    return `
+    <div class="zone-row">
+      <div class="autocomplete">
+        <label style="margin:0 0 3px">Material</label>
+        <input value="${m.code ? esc(m.code + (mat ? " — " + mat.name : "")) : ""}"
+               placeholder="Search code or name…"
+               oninput="materialAutocomplete(this, ${i})" onfocus="materialAutocomplete(this, ${i})">
+        <div class="ac-list" id="mac-list-${i}"></div>
+      </div>
+      <div>
+        ${mat ? `<div style="display:flex;align-items:center;gap:6px;margin-top:20px">
+          ${mat.image_url ? `<img src="${esc(mat.image_url)}" style="width:30px;height:30px;object-fit:cover;border-radius:6px;cursor:zoom-in" onclick="openImageLightbox('${esc(mat.image_url)}')">` : ""}
+          <span class="badge mid">${esc(materialCategoryLabel(mat.category))}</span>
+        </div>` : ""}
+      </div>
+      <div><label style="margin:0 0 3px">Notes</label><input value="${esc(m.notes || "")}" oninput="productMaterialRows[${i}].notes=this.value"></div>
+      <button type="button" class="btn danger small" onclick="removeMaterialRow(${i})">×</button>
+    </div>`;
+  }).join("") || '<div class="small">No materials added.</div>';
+}
+function addMaterialRow() {
+  productMaterialRows.push({ material_id: null, code: "", notes: "" });
+  renderMaterialRows();
+}
+function removeMaterialRow(i) { productMaterialRows.splice(i, 1); renderMaterialRows(); }
+function materialAutocomplete(input, i) {
+  const q = input.value.toLowerCase();
+  const list = $("#mac-list-" + i);
+  const matches = materials.filter(x => !q || (x.code + " " + x.name).toLowerCase().includes(q)).slice(0, 30);
+  list.innerHTML = matches.map(x => `<div class="ac-item" onmousedown="selectMaterialForRow(${i}, '${x.id}')">${esc(x.code)} — ${esc(x.name)} <span class="small">(${esc(materialCategoryLabel(x.category))})</span></div>`).join("") || '<div class="ac-item">No results</div>';
+  list.classList.add("show");
+  input.onblur = () => setTimeout(() => list.classList.remove("show"), 200);
+}
+function selectMaterialForRow(i, materialId) {
+  const x = materials.find(v => v.id === materialId);
+  if (!x) return;
+  productMaterialRows[i].material_id = x.id;
+  productMaterialRows[i].code = x.code;
+  renderMaterialRows();
+}
 function renderLogoRows() {
   $("#pf-logos").innerHTML = productLogoRows.map((l, i) => `
     <div class="color-row">
@@ -2267,6 +2502,7 @@ async function saveProduct(id) {
   const btn = $("#pf-save-btn"); btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> Saving…';
   try {
     const validZones = productZoneRows.filter(z => (z.item_type === "pad" ? z.pad_id : z.fabric_id) && z.zone_name.trim());
+    const validMaterials = productMaterialRows.filter(m => m.material_id);
     const validLogos = productLogoRows.filter(l => l.location.trim() || l.size_text.trim() || l.notes.trim() || l.existingUrl || l.newFile);
     const validFeatures = productFeatureRows.filter(f => f.name.trim());
     const stageVal = $("#pf-stage").value;
@@ -2341,6 +2577,15 @@ async function saveProduct(id) {
       if (zErr) throw zErr;
     }
 
+    // materials: clear + reinsert (simple + reliable, same pattern as zones)
+    await sb.from("topstone_product_materials").delete().eq("product_id", productId);
+    if (validMaterials.length) {
+      const { error: mErr } = await sb.from("topstone_product_materials").insert(validMaterials.map((m, i) => ({
+        product_id: productId, material_id: m.material_id, material_code_snapshot: m.code, notes: m.notes.trim(), sort_order: i,
+      })));
+      if (mErr) throw mErr;
+    }
+
     // logos: clear + reinsert (uploading any new artwork first)
     await sb.from("topstone_product_logos").delete().eq("product_id", productId);
     for (let i = 0; i < validLogos.length; i++) {
@@ -2388,6 +2633,7 @@ async function openProductDetail(id) {
   const p = products.find(x => x.id === id);
   if (!p) return;
   const { data: zdata } = await sb.from("topstone_product_fabric_zones").select("*").eq("product_id", id).order("sort_order");
+  const { data: mdata } = await sb.from("topstone_product_materials").select("*").eq("product_id", id).order("sort_order");
   const { data: ldata } = await sb.from("topstone_product_logos").select("*").eq("product_id", id).order("sort_order");
   const { data: fedata } = await sb.from("topstone_product_features").select("*").eq("product_id", id).order("sort_order");
   const { data: fdata } = await sb.from("topstone_product_files").select("*").eq("product_id", id);
@@ -2443,6 +2689,17 @@ async function openProductDetail(id) {
           <div style="flex:1"><b>${esc(z.fabric_code_snapshot)}</b> ${f ? "— " + esc(f.name) : ""}${z.color_name_snapshot ? ` · <span class="badge mid">${esc(z.color_name_snapshot)}${zColor && zColor.notes ? " — " + esc(zColor.notes) : ""}</span>` : ""}${z.notes ? `<div class="small">${esc(z.notes)}</div>` : ""}</div>
         </div>`;
       }).join("") || '<div class="small">No zones assigned.</div>'}
+    </div>
+    <label>Materials (bands, grippers, zippers)</label>
+    <div class="pfz-list">
+      ${(mdata || []).map(m => {
+        const mat = m.material_id ? materials.find(x => x.id === m.material_id) : null;
+        return `<div class="pfz-item" ${mat ? `style="cursor:pointer" onclick="closeAllModals();openMaterialDetail('${mat.id}')"` : ""}>
+          ${mat && mat.image_url ? `<img src="${esc(mat.image_url)}" style="cursor:zoom-in" onclick="event.stopPropagation();openImageLightbox('${esc(mat.image_url)}')">` : '<div style="width:44px;height:44px;background:#0b1219;border-radius:6px"></div>'}
+          <div class="zn">${esc(m.material_code_snapshot)}</div>
+          <div style="flex:1"><b>${mat ? esc(mat.name) : "—"}</b>${mat ? ` <span class="badge mid">${esc(materialCategoryLabel(mat.category))}</span>` : ""}${m.notes ? `<div class="small">${esc(m.notes)}</div>` : ""}</div>
+        </div>`;
+      }).join("") || '<div class="small">No materials assigned.</div>'}
     </div>
     <label>Logos</label>
     <div class="pfz-list">
@@ -2794,6 +3051,7 @@ async function deleteOrder(id) {
   await loadClients();
   await loadFabrics();
   await loadTemplates();
+  await loadMaterials();
   await loadProducts();
   await loadOrders();
 })();

@@ -126,6 +126,7 @@ footer.note{color:var(--muted);font-size:11px;margin-top:20px}
     <div class="nav-item" data-view="pads">🍩 Pads</div>
     <div class="nav-item" data-view="anteojos">👓 Eyewear</div>
     <div class="nav-item" data-view="plantillas">📐 Templates</div>
+    <div class="nav-item" data-view="materiales">🧷 Materials</div>
     <div class="nav-item" data-view="productos">🧩 Products</div>
     <div class="nav-item" data-view="ordenes">💼 Orders</div>
     <div class="nav-item" data-view="clientes">👤 Clients</div>
@@ -218,6 +219,27 @@ footer.note{color:var(--muted);font-size:11px;margin-top:20px}
       <div class="grid" id="template-grid"><div class="empty">Loading templates…</div></div>
     </div>
 
+    <!-- ================= MATERIALS (bands/grippers, zippers) ================= -->
+    <div class="view" id="view-materiales">
+      <div class="pagehead">
+        <div>
+          <h1>Materials</h1>
+          <p>Bands/grippers and zippers from our own factory's materials catalog (tarstone.com). A product can use several of these — see the "Materials" section on each product.</p>
+        </div>
+        <button class="btn primary" onclick="openMaterialForm()">+ Add Material</button>
+      </div>
+      <div class="toolbar" style="grid-template-columns:1fr auto auto">
+        <input id="mt-search" placeholder="Search factory code, name…" oninput="renderMaterials()">
+        <select id="mt-category" onchange="renderMaterials()">
+          <option value="">All categories</option>
+          <option value="bands_gripper">Bands & Gripper</option>
+          <option value="zipper">Zippers</option>
+        </select>
+        <button class="btn small" onclick="loadMaterials()">↻</button>
+      </div>
+      <div class="grid" id="material-grid"><div class="empty">Loading materials…</div></div>
+    </div>
+
     <!-- ================= PRODUCTS (garment designs) ================= -->
     <div class="view" id="view-productos">
       <div class="pagehead">
@@ -292,6 +314,8 @@ footer.note{color:var(--muted);font-size:11px;margin-top:20px}
 <div class="modal-bg" id="modal-fabric-form"><div class="modal" id="modal-fabric-form-body"></div></div>
 <div class="modal-bg" id="modal-template-form"><div class="modal" id="modal-template-form-body" style="max-width:720px"></div></div>
 <div class="modal-bg" id="modal-template-detail"><div class="modal" id="modal-template-detail-body" style="max-width:720px"></div></div>
+<div class="modal-bg" id="modal-material-form"><div class="modal" id="modal-material-form-body" style="max-width:720px"></div></div>
+<div class="modal-bg" id="modal-material-detail"><div class="modal" id="modal-material-detail-body" style="max-width:720px"></div></div>
 <div class="modal-bg" id="modal-product-form"><div class="modal" id="modal-product-form-body" style="max-width:1080px"></div></div>
 <div class="modal-bg" id="modal-product-detail"><div class="modal" id="modal-product-detail-body" style="max-width:900px"></div></div>
 <div class="modal-bg" id="modal-client-form"><div class="modal" id="modal-client-form-body" style="max-width:520px"></div></div>
@@ -312,6 +336,6 @@ footer.note{color:var(--muted);font-size:11px;margin-top:20px}
 </div>
 
 <!-- cache-busting: bump ?v= on every future app.js change so browsers/CDN never serve a stale copy -->
-<script src="app.js?v=24"></script>
+<script src="app.js?v=25"></script>
 </body>
 </html>
