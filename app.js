@@ -313,9 +313,9 @@ function renderFabrics() {
   else rows.sort((a, b) => a.code.localeCompare(b.code));
 
   const grid = $("#fabric-grid");
-  if (!rows.length) { grid.innerHTML = '<div class="empty">No fabrics match those filters.</div>'; return; }
+  if (!rows.length) { grid.innerHTML = '<div class="empty">No fabrics match those filters.</div>'; renderCompareBar(); return; }
   grid.innerHTML = rows.map(f => `
-    <div class="card">
+    <div class="card ${compareFabricIds.includes(f.id) ? "cmp-selected" : ""}">
       <div class="thumb" onclick="${f.images[0] ? `openImageLightbox('${esc(f.images[0])}')` : `openFabricDetail('${f.id}')`}">${f.images[0] ? `<img loading="lazy" src="${esc(f.images[0])}">` : '<div class="noimg">No image</div>'}
         <span class="star-toggle" title="${f.is_preferred ? "Remove from preferred" : "Mark as preferred"}" onclick="event.stopPropagation();toggleFabricPreferred('${f.id}')">${f.is_preferred ? "⭐" : "☆"}</span>
       </div>
@@ -337,8 +337,103 @@ function renderFabrics() {
             ${f.colors.map(c => `<div class="color-tooltip-item">${c.color_hex ? `<span class="swatch" style="background:${esc(c.color_hex)}"></span>` : ""}${esc(c.color_name)}</div>`).join("")}
           </div>
         </div>` : ""}
+        <label class="cmp-check" onclick="event.stopPropagation()">
+          <input type="checkbox" ${compareFabricIds.includes(f.id) ? "checked" : ""} onchange="toggleCompareFabric('${f.id}', this.checked)"> ⚖ Compare
+        </label>
       </div>
     </div>`).join("");
+  renderCompareBar();
+}
+
+function toggleCompareFabric(id, checked) {
+  if (checked) {
+    if (compareFabricIds.length >= 3) {
+      toast("You can compare up to 3 fabrics at a time", true);
+      renderFabrics();
+      return;
+    }
+    if (!compareFabricIds.includes(id)) compareFabricIds.push(id);
+  } else {
+    compareFabricIds = compareFabricIds.filter(x => x !== id);
+  }
+  renderFabrics();
+}
+function removeFromCompare(id) {
+  compareFabricIds = compareFabricIds.filter(x => x !== id);
+  renderFabrics();
+  if (compareFabricIds.length >= 2) openFabricCompare(); else closeAllModals();
+}
+function clearCompare() {
+  compareFabricIds = [];
+  renderFabrics();
+}
+function renderCompareBar() {
+  const bar = $("#fabric-compare-bar");
+  if (!bar) return;
+  if (!compareFabricIds.length) { bar.classList.remove("show"); bar.innerHTML = ""; return; }
+  const items = compareFabricIds.map(id => fabrics.find(f => f.id === id)).filter(Boolean);
+  bar.classList.add("show");
+  bar.innerHTML = `
+    <div style="display:flex;gap:8px;flex-wrap:wrap;flex:1">
+      ${items.map(f => `
+        <span class="cmp-chip">
+          ${f.images[0] ? `<img src="${esc(f.images[0])}">` : ""}
+          ${esc(f.code)}
+          <button onclick="removeFromCompare('${f.id}')">×</button>
+        </span>`).join("")}
+    </div>
+    <span class="small">${items.length}/3 selected</span>
+    <button class="btn small" onclick="clearCompare()">Clear</button>
+    <button class="btn primary small" ${items.length < 2 ? "disabled" : ""} onclick="openFabricCompare()">⚖ Compare (${items.length})</button>
+  `;
+}
+function openFabricCompare() {
+  const items = compareFabricIds.map(id => fabrics.find(f => f.id === id)).filter(Boolean);
+  if (items.length < 2) { toast("Select at least 2 fabrics to compare", true); return; }
+  const rows = [
+    { label: "Category", get: f => f.category },
+    { label: "Grade", get: f => f.grade },
+    { label: "Status", get: f => [f.is_new ? "🆕 New" : "", f.is_preferred ? "⭐ Preferred" : "", f.needs_review ? "Review" : ""].filter(Boolean).join(" · ") },
+    { label: "Specification", get: f => f.specification },
+    { label: "Composition", get: f => f.composition },
+    { label: "GSM", get: f => f.gsm != null ? f.gsm : "" },
+    { label: "Elastane %", get: f => f.elastane_pct != null ? f.elastane_pct + "%" : "" },
+    { label: "Compression", get: f => (f.compression_label || "") + (f.compression_score != null ? ` (${f.compression_score}/5)` : "") },
+    { label: "Probable use", get: f => f.probable_use },
+    { label: "Features", get: f => (f.functions || []).join(", ") },
+    { label: "Technical analysis", get: f => f.technical_analysis },
+    { label: "Description", get: f => f.description },
+  ];
+  const norm = v => String(v ?? "").trim().toLowerCase();
+  const tableRows = rows.map(r => {
+    const vals = items.map(f => { const v = r.get(f); return (v === "" || v == null) ? "—" : v; });
+    const allSame = vals.every(v => norm(v) === norm(vals[0]));
+    return `<tr><td class="label">${esc(r.label)}</td>${vals.map(v => `<td class="${allSame ? "" : "cmp-diff"}">${esc(v)}</td>`).join("")}</tr>`;
+  }).join("");
+  $("#modal-fabric-compare-body").innerHTML = `
+    <button class="close" onclick="closeAllModals()">×</button>
+    <h2>Compare Fabrics</h2>
+    <div class="hint" style="margin:0 0 10px">Values highlighted in orange differ between the selected fabrics.</div>
+    <div style="overflow-x:auto">
+    <table class="cmp-table">
+      <tr>
+        <th>&nbsp;</th>
+        ${items.map(f => `
+        <th>
+          ${f.images[0] ? `<img class="cmp-photo" src="${esc(f.images[0])}" onclick="openImageLightbox('${esc(f.images[0])}')">` : '<div class="noimg" style="height:120px;display:flex;align-items:center;justify-content:center">No image</div>'}
+          <div style="margin-top:6px;font-size:13px">${esc(f.code)}</div>
+          <div class="small" style="font-weight:400">${esc(f.name)}</div>
+        </th>`).join("")}
+      </tr>
+      ${tableRows}
+    </table>
+    </div>
+    <div style="margin-top:16px;display:flex;gap:8px">
+      <button class="btn" onclick="closeAllModals()">Close</button>
+      <button class="btn danger" onclick="clearCompare();closeAllModals()">Clear comparison</button>
+    </div>`;
+  closeAllModals();
+  $("#modal-fabric-compare").classList.add("show");
 }
 
 async function toggleFabricPreferred(id) {
@@ -402,6 +497,8 @@ function openFabricDetail(id) {
   closeAllModals();
   $("#modal-fabric-detail").classList.add("show");
 }
+
+let compareFabricIds = []; // up to 3 fabric ids selected for side-by-side comparison
 
 let pendingFabricImages = []; // File objects staged for upload on save
 let pendingFabricRemovals = []; // urls to remove on save
