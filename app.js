@@ -308,6 +308,8 @@ function renderFabrics() {
     return true;
   });
   if (sort === "compression") rows.sort((a, b) => (b.compression_score || 0) - (a.compression_score || 0));
+  else if (sort === "stretch") rows.sort((a, b) => stretchEstimate(b.elastane_pct).score - stretchEstimate(a.elastane_pct).score);
+  else if (sort === "opacity") rows.sort((a, b) => (opacityEstimate(b.gsm).score || 0) - (opacityEstimate(a.gsm).score || 0));
   else if (sort === "recent") rows.sort((a, b) => new Date(b.updated_at) - new Date(a.updated_at));
   else if (sort === "preferred") rows.sort((a, b) => (b.is_preferred === true) - (a.is_preferred === true) || a.code.localeCompare(b.code));
   else rows.sort((a, b) => a.code.localeCompare(b.code));
@@ -387,6 +389,56 @@ function renderCompareBar() {
     <button class="btn primary small" ${items.length < 2 ? "disabled" : ""} onclick="openFabricCompare()">⚖ Compare (${items.length})</button>
   `;
 }
+// ---------- derived decision-support metrics (computed client-side, not stored) ----------
+// The catalog's own compression_score is a curated 1-5 scale that clips anything
+// heavily elastic (32%-70% elastane observed in the data) to the same "5.0 / Very high"
+// bucket, hiding real differences between e.g. 44% vs 49% elastane. These helpers give a
+// wider, continuous 0-100 read on stretch and on estimated opacity so similar fabrics can
+// still be told apart.
+function stretchEstimate(elastanePct) {
+  const e = Number(elastanePct) || 0;
+  // 60% elastane is treated as the practical ceiling for this catalog (max observed is 70%,
+  // but that's a single outlier) so the 0-100 scale stays meaningful across the bulk of fabrics.
+  const score = Math.max(0, Math.min(100, Math.round(e / 60 * 100)));
+  let label;
+  if (e <= 0) label = "None";
+  else if (e < 15) label = "Low";
+  else if (e < 27) label = "Medium";
+  else if (e < 40) label = "High";
+  else label = "Very high";
+  return { score, label, pct: e };
+}
+function opacityEstimate(gsm) {
+  const g = Number(gsm) || 0;
+  if (g <= 0) return { score: null, label: "Not specified", gsm: 0 };
+  // 300 g/m² is treated as the practical "fully opaque" reference point for this catalog.
+  const score = Math.max(0, Math.min(100, Math.round(g / 300 * 100)));
+  let label;
+  if (g < 140) label = "Low";
+  else if (g < 195) label = "Medium";
+  else if (g < 235) label = "Medium-high";
+  else label = "High";
+  return { score, label, gsm: g };
+}
+function fitGuidance(f) {
+  const st = stretchEstimate(f.elastane_pct);
+  const op = opacityEstimate(f.gsm);
+  if (op.score != null && op.score >= 60 && st.score <= 45) {
+    return "Opaque with low/moderate stretch — a more relaxed, less compressive fit. Usually the better pick for larger body types or anyone who shouldn't be squeezed.";
+  }
+  if (st.score >= 65) {
+    return "Very high stretch — a snug, compressive fit. Great for fitted/athletic cuts, but less forgiving on fuller body types.";
+  }
+  if (op.score != null && op.score < 35 && st.score < 35) {
+    return "Light weight and low stretch — some see-through risk under tension; better as a lining or low-compression layer than a standalone main fabric.";
+  }
+  return "Balanced stretch and coverage — works for most standard fits.";
+}
+function cmpBarHtml(score) {
+  if (score == null) return "";
+  return `<div class="cmp-bar-wrap"><div class="cmp-bar"><div class="cmp-bar-fill" style="width:${score}%"></div></div></div>`;
+}
+
 function openFabricCompare() {
   const items = compareFabricIds.map(id => fabrics.find(f => f.id === id)).filter(Boolean);
   if (items.length < 2) { toast("Select at least 2 fabrics to compare", true); return; }
@@ -396,11 +448,20 @@ function openFabricCompare() {
     { label: "Status", get: f => [f.is_new ? "🆕 New" : "", f.is_preferred ? "⭐ Preferred" : "", f.needs_review ? "Review" : ""].filter(Boolean).join(" · ") },
     { label: "Specification", get: f => f.specification },
     { label: "Composition", get: f => f.composition },
-    { label: "GSM", get: f => f.gsm != null ? f.gsm : "" },
-    { label: "Elastane %", get: f => f.elastane_pct != null ? f.elastane_pct + "%" : "" },
-    { label: "Compression", get: f => (f.compression_label || "") + (f.compression_score != null ? ` (${f.compression_score}/5)` : "") },
+    {
+      label: "Stretch (elastane)",
+      get: f => { const s = stretchEstimate(f.elastane_pct); return `${s.label} — ${s.pct}%`; },
+      bar: f => stretchEstimate(f.elastane_pct).score,
+    },
+    {
+      label: "Estimated opacity (from GSM)",
+      get: f => { const o = opacityEstimate(f.gsm); return o.score == null ? "Not specified" : `${o.label} — ${o.gsm} g/m²`; },
+      bar: f => opacityEstimate(f.gsm).score,
+    },
+    { label: "Compression (catalog label)", get: f => (f.compression_label || "") + (f.compression_score != null ? ` (${f.compression_score}/5)` : "") },
     { label: "Probable use", get: f => f.probable_use },
     { label: "Features", get: f => (f.functions || []).join(", ") },
+    { label: "Fit guidance", get: f => fitGuidance(f) },
     { label: "Technical analysis", get: f => f.technical_analysis },
     { label: "Description", get: f => f.description },
   ];
@@ -408,12 +469,16 @@ function openFabricCompare() {
   const tableRows = rows.map(r => {
     const vals = items.map(f => { const v = r.get(f); return (v === "" || v == null) ? "—" : v; });
     const allSame = vals.every(v => norm(v) === norm(vals[0]));
-    return `<tr><td class="label">${esc(r.label)}</td>${vals.map(v => `<td class="${allSame ? "" : "cmp-diff"}">${esc(v)}</td>`).join("")}</tr>`;
+    const cells = items.map((f, i) => {
+      const bar = r.bar ? cmpBarHtml(r.bar(f)) : "";
+      return `<td class="${allSame ? "" : "cmp-diff"}">${esc(vals[i])}${bar}</td>`;
+    }).join("");
+    return `<tr><td class="label">${esc(r.label)}</td>${cells}</tr>`;
   }).join("");
   $("#modal-fabric-compare-body").innerHTML = `
     <button class="close" onclick="closeAllModals()">×</button>
     <h2>Compare Fabrics</h2>
-    <div class="hint" style="margin:0 0 10px">Values highlighted in orange differ between the selected fabrics.</div>
+    <div class="hint" style="margin:0 0 10px">Values highlighted in orange differ between the selected fabrics. "Stretch" and "Estimated opacity" are a wider 0-100 read computed from elastane % and GSM — unlike the catalog's 1-5 compression score, they don't clip very-stretchy fabrics together. "Fit guidance" is a rule-of-thumb estimate, not a lab measurement.</div>
     <div style="overflow-x:auto">
     <table class="cmp-table">
       <tr>
@@ -470,7 +535,10 @@ function openFabricDetail(id) {
     <div class="kv">
       <b>Specification</b><span>${esc(f.specification || "—")}</span>
       <b>Composition</b><span>${esc(f.composition || "—")}</span>
+      <b>Stretch (elastane)</b><div>${stretchEstimate(f.elastane_pct).label} — ${esc(f.elastane_pct ?? 0)}%${cmpBarHtml(stretchEstimate(f.elastane_pct).score)}</div>
+      <b>Estimated opacity (GSM)</b><div>${(() => { const o = opacityEstimate(f.gsm); return o.score == null ? "Not specified" : `${o.label} — ${o.gsm} g/m²${cmpBarHtml(o.score)}`; })()}</div>
       <b>Estimated compression</b><span>${esc(f.compression_label || "—")} (${f.compression_score ?? "—"}/5)</span>
+      <b>Fit guidance</b><span>${esc(fitGuidance(f))}</span>
       <b>Probable use</b><span>${esc(f.probable_use || "—")}</span>
       <b>Technical analysis</b><span>${esc(f.technical_analysis || "—")}</span>
       <b>Description</b><span>${esc(f.description || "—")}</span>

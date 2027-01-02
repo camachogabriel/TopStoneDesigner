@@ -79,6 +79,10 @@ label{display:block;font-size:12px;color:var(--muted);margin:10px 0 4px;font-wei
 .cmp-table td.label{color:var(--muted);font-weight:700;white-space:nowrap;background:var(--panel2)}
 .cmp-table td.cmp-diff{color:var(--accent2);font-weight:700}
 .cmp-photo{width:100%;height:120px;object-fit:cover;border-radius:8px;cursor:zoom-in;display:block}
+.cmp-bar-wrap{margin-top:5px}
+.cmp-bar{height:6px;border-radius:4px;background:var(--line);overflow:hidden}
+.cmp-bar-fill{height:100%;background:linear-gradient(135deg,var(--accent),var(--accent2))}
+.kv .cmp-bar-wrap{max-width:220px}
 .row-meta{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px}
 .small{color:var(--muted);font-size:12px}
 table{width:100%;border-collapse:collapse}
@@ -171,7 +175,7 @@ footer.note{color:var(--muted);font-size:11px;margin-top:20px}
         <select id="f-review" onchange="renderFabrics()"><option value="">All</option><option value="1">To review</option><option value="0">Verified</option></select>
         <select id="f-new" onchange="renderFabrics()"><option value="">New + existing</option><option value="1">🆕 New only</option><option value="0">Existing only</option></select>
         <select id="f-preferred" onchange="renderFabrics()"><option value="">All</option><option value="1">⭐ Preferred only</option></select>
-        <select id="f-sort" onchange="renderFabrics()"><option value="code">Sort: code</option><option value="compression">Sort: compression</option><option value="recent">Sort: recent</option><option value="preferred">Sort: preferred first</option></select>
+        <select id="f-sort" onchange="renderFabrics()"><option value="code">Sort: code</option><option value="compression">Sort: compression</option><option value="stretch">Sort: stretch (elastane)</option><option value="opacity">Sort: opacity (GSM)</option><option value="recent">Sort: recent</option><option value="preferred">Sort: preferred first</option></select>
         <button class="btn small" onclick="loadFabrics()">↻</button>
       </div>
       <div class="grid" id="fabric-grid"><div class="empty">Loading fabrics…</div></div>
@@ -357,6 +361,6 @@ footer.note{color:var(--muted);font-size:11px;margin-top:20px}
 </div>
 
 <!-- cache-busting: bump ?v= on every future app.js change so browsers/CDN never serve a stale copy -->
-<script src="app.js?v=27"></script>
+<script src="app.js?v=28"></script>
 </body>
 </html>
