@@ -268,6 +268,8 @@ function renderFabricStats() {
   const total = fabrics.length;
   const review = fabrics.filter(f => f.needs_review).length;
   const withImg = fabrics.filter(f => f.images.length).length;
+  const newCount = fabrics.filter(f => f.is_new).length;
+  const preferredCount = fabrics.filter(f => f.is_preferred).length;
   const cats = { tops: 0, bottoms: 0, others: 0 };
   fabrics.forEach(f => cats[f.category] = (cats[f.category] || 0) + 1);
   $("#fabric-stats").innerHTML = `
@@ -276,7 +278,9 @@ function renderFabricStats() {
     <div class="stat"><b>${cats.bottoms}</b><span>Bottoms</span></div>
     <div class="stat"><b>${cats.others}</b><span>Others</span></div>
     <div class="stat"><b>${withImg}</b><span>With photo</span></div>
-    <div class="stat"><b>${review}</b><span>To review</span></div>`;
+    <div class="stat"><b>${review}</b><span>To review</span></div>
+    <div class="stat"><b>${newCount}</b><span>🆕 New</span></div>
+    <div class="stat"><b>${preferredCount}</b><span>⭐ Preferred</span></div>`;
 }
 
 function renderFabrics() {
@@ -285,6 +289,8 @@ function renderFabrics() {
   const grade = $("#f-grade").value;
   const func = $("#f-func") ? $("#f-func").value : "";
   const review = $("#f-review").value;
+  const isNew = $("#f-new") ? $("#f-new").value : "";
+  const isPreferred = $("#f-preferred") ? $("#f-preferred").value : "";
   const sort = $("#f-sort").value;
   let rows = fabrics.filter(f => {
     if (cat && f.category !== cat) return false;
@@ -292,6 +298,9 @@ function renderFabrics() {
     if (func && !(f.functions || []).includes(func)) return false;
     if (review === "1" && !f.needs_review) return false;
     if (review === "0" && f.needs_review) return false;
+    if (isNew === "1" && !f.is_new) return false;
+    if (isNew === "0" && f.is_new) return false;
+    if (isPreferred === "1" && !f.is_preferred) return false;
     if (q) {
       const hay = [f.code, f.name, f.composition, f.specification, f.probable_use, (f.functions || []).join(" ")].join(" ").toLowerCase();
       if (!hay.includes(q)) return false;
@@ -300,19 +309,24 @@ function renderFabrics() {
   });
   if (sort === "compression") rows.sort((a, b) => (b.compression_score || 0) - (a.compression_score || 0));
   else if (sort === "recent") rows.sort((a, b) => new Date(b.updated_at) - new Date(a.updated_at));
+  else if (sort === "preferred") rows.sort((a, b) => (b.is_preferred === true) - (a.is_preferred === true) || a.code.localeCompare(b.code));
   else rows.sort((a, b) => a.code.localeCompare(b.code));
 
   const grid = $("#fabric-grid");
   if (!rows.length) { grid.innerHTML = '<div class="empty">No fabrics match those filters.</div>'; return; }
   grid.innerHTML = rows.map(f => `
     <div class="card">
-      <div class="thumb" onclick="${f.images[0] ? `openImageLightbox('${esc(f.images[0])}')` : `openFabricDetail('${f.id}')`}">${f.images[0] ? `<img loading="lazy" src="${esc(f.images[0])}">` : '<div class="noimg">No image</div>'}</div>
+      <div class="thumb" onclick="${f.images[0] ? `openImageLightbox('${esc(f.images[0])}')` : `openFabricDetail('${f.id}')`}">${f.images[0] ? `<img loading="lazy" src="${esc(f.images[0])}">` : '<div class="noimg">No image</div>'}
+        <span class="star-toggle" title="${f.is_preferred ? "Remove from preferred" : "Mark as preferred"}" onclick="event.stopPropagation();toggleFabricPreferred('${f.id}')">${f.is_preferred ? "⭐" : "☆"}</span>
+      </div>
       <div class="body" onclick="openFabricDetail('${f.id}')">
         <div class="code">${esc(f.code)}</div>
         <div class="name">${esc(f.name)}</div>
         <div class="row-meta">
           <span class="badge cat-${f.category}">${f.category}</span>
           <span class="badge ${gradeClass(f.grade)}">${esc(f.grade)}</span>
+          ${f.is_new ? '<span class="badge fresh">🆕 New</span>' : ""}
+          ${f.is_preferred ? '<span class="badge preferred">⭐ Preferred</span>' : ""}
           ${f.needs_review ? '<span class="badge review">Review</span>' : ""}
         </div>
         <div class="small">${esc(f.specification || "—")}</div>
@@ -327,6 +341,22 @@ function renderFabrics() {
     </div>`).join("");
 }
 
+async function toggleFabricPreferred(id) {
+  const f = fabrics.find(x => x.id === id);
+  if (!f) return;
+  const next = !f.is_preferred;
+  f.is_preferred = next; // optimistic UI
+  renderFabrics();
+  const { error } = await sb.from("topstone_fabrics").update({ is_preferred: next }).eq("id", id);
+  if (error) {
+    f.is_preferred = !next;
+    renderFabrics();
+    toast("Error: " + error.message, true);
+    return;
+  }
+  toast(next ? `${f.code} marked as preferred ⭐` : `${f.code} removed from preferred`);
+}
+
 function openFabricDetail(id) {
   const f = fabrics.find(x => x.id === id);
   if (!f) return;
@@ -336,6 +366,8 @@ function openFabricDetail(id) {
     <div class="row-meta">
       <span class="badge cat-${f.category}">${f.category}</span>
       <span class="badge ${gradeClass(f.grade)}">${esc(f.grade)}</span>
+      ${f.is_new ? '<span class="badge fresh">🆕 New</span>' : ""}
+      ${f.is_preferred ? '<span class="badge preferred">⭐ Preferred</span>' : ""}
       ${f.needs_review ? '<span class="badge review">To review</span>' : ""}
       ${(f.functions || []).map(x => `<span class="badge mid">${esc(x)}</span>`).join("")}
     </div>
@@ -408,6 +440,10 @@ function openFabricForm(id) {
       <div class="full"><label>Description</label><textarea id="ff-desc" rows="3">${f ? esc(f.description) : ""}</textarea></div>
       <div><label>Probable use</label><input id="ff-role" value="${f ? esc(f.probable_use) : ""}"></div>
       <div><label>Estimated compression (1-5)</label><input id="ff-compscore" type="number" min="1" max="5" step="0.1" value="${f?.compression_score ?? ""}"></div>
+      <div class="full" style="display:flex;gap:18px;align-items:center;margin:4px 0 8px">
+        <label style="display:flex;align-items:center;gap:6px;margin:0;cursor:pointer"><input type="checkbox" id="ff-new" ${f?.is_new ? "checked" : ""} style="width:auto"> 🆕 New arrival</label>
+        <label style="display:flex;align-items:center;gap:6px;margin:0;cursor:pointer"><input type="checkbox" id="ff-preferred" ${f?.is_preferred ? "checked" : ""} style="width:auto"> ⭐ Preferred</label>
+      </div>
       <div class="full"><label>Technical analysis</label><textarea id="ff-analysis" rows="3">${f ? esc(f.technical_analysis) : ""}</textarea></div>
       <div class="full">
         <label>Functionality <a href="#" onclick="openFuncManager();return false" style="font-weight:400;font-size:11px;margin-left:8px">⚙ Manage features</a></label>
@@ -526,6 +562,8 @@ async function saveFabric(id) {
       compression_score: $("#ff-compscore").value ? parseFloat($("#ff-compscore").value) : null,
       technical_analysis: $("#ff-analysis").value.trim(),
       functions: $all("#ff-functions .tag-opt.on").map(t => t.dataset.tag),
+      is_new: $("#ff-new").checked,
+      is_preferred: $("#ff-preferred").checked,
       needs_review: false,
     };
     let fabricId = id;
