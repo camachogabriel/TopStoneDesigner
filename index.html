@@ -129,6 +129,11 @@ tr:hover td{background:var(--panel2)}
 .modal-bg.lightbox-bg{align-items:center;padding:20px}
 .modal-bg.lightbox-bg img{max-width:92vw;max-height:92vh;border-radius:12px;box-shadow:0 20px 60px rgba(0,0,0,.6);cursor:zoom-out}
 .modal-bg.lightbox-bg .close{position:fixed;top:20px;right:24px;background:var(--panel2);border:1px solid var(--line2);color:var(--ink);border-radius:50%;width:34px;height:34px;cursor:pointer;font-size:16px;z-index:60}
+.modal-bg.lightbox-bg .lb-nav{position:fixed;top:50%;transform:translateY(-50%);background:var(--panel2);border:1px solid var(--line2);color:var(--ink);border-radius:50%;width:46px;height:46px;cursor:pointer;font-size:22px;z-index:60;display:none;align-items:center;justify-content:center;line-height:1}
+.modal-bg.lightbox-bg .lb-nav:hover{border-color:var(--accent)}
+.modal-bg.lightbox-bg .lb-prev{left:20px}
+.modal-bg.lightbox-bg .lb-next{right:20px}
+.modal-bg.lightbox-bg .lb-counter{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:var(--panel2);border:1px solid var(--line2);color:var(--muted);border-radius:999px;padding:4px 14px;font-size:12px;font-weight:700;z-index:60;display:none}
 .autocomplete{position:relative}
 .ac-list{position:absolute;top:100%;left:0;right:0;background:var(--panel2);border:1px solid var(--line2);border-radius:8px;max-height:220px;overflow:auto;z-index:20;margin-top:2px;display:none}
 .ac-list.show{display:block}
@@ -357,10 +362,13 @@ footer.note{color:var(--muted);font-size:11px;margin-top:20px}
 <div class="modal-bg" id="modal-order-detail"><div class="modal" id="modal-order-detail-body" style="max-width:900px"></div></div>
 <div class="modal-bg lightbox-bg" id="modal-img-lightbox">
   <button class="close" onclick="closeLightbox()">×</button>
+  <button class="lb-nav lb-prev" id="lightbox-prev" onclick="event.stopPropagation();lightboxPrev()">‹</button>
   <img id="lightbox-img" src="" alt="Fabric photo" onclick="closeLightbox()">
+  <button class="lb-nav lb-next" id="lightbox-next" onclick="event.stopPropagation();lightboxNext()">›</button>
+  <div class="lb-counter" id="lightbox-counter"></div>
 </div>
 
 <!-- cache-busting: bump ?v= on every future app.js change so browsers/CDN never serve a stale copy -->
-<script src="app.js?v=28"></script>
+<script src="app.js?v=29"></script>
 </body>
 </html>

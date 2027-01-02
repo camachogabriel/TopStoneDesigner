@@ -75,6 +75,11 @@ function $all(sel, root) { return Array.from((root || document).querySelectorAll
 function esc(s) {
   return String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
+// builds a JS array-literal string of image URLs, safe to embed inside an onclick="" attribute,
+// so a gallery of photos can be passed whole into openImageLightbox() for prev/next navigation.
+function jsUrlArray(urls) {
+  return "[" + (urls || []).map(u => `'${esc(u)}'`).join(",") + "]";
+}
 function toast(msg, isErr) {
   const t = document.createElement("div");
   t.className = "toast" + (isErr ? " err" : "");
@@ -123,12 +128,43 @@ function fileIcon(kind) {
   return { photo: "🖼️", pdf: "📄", psd: "🎨", ai: "🖊️", other: "📎" }[kind] || "📎";
 }
 function closeAllModals() { $all(".modal-bg").forEach(m => m.classList.remove("show")); }
-function openImageLightbox(url) {
-  if (!url) return;
-  $("#lightbox-img").src = url;
+
+// ---------- image lightbox (with optional prev/next when opened from a gallery) ----------
+let lightboxImages = [];
+let lightboxIndex = 0;
+function openImageLightbox(url, list, idx) {
+  const gallery = Array.isArray(list) && list.length ? list : (url ? [url] : []);
+  if (!gallery.length) return;
+  lightboxImages = gallery;
+  lightboxIndex = typeof idx === "number" && idx >= 0 && idx < gallery.length ? idx : Math.max(0, gallery.indexOf(url));
+  renderLightboxFrame();
   $("#modal-img-lightbox").classList.add("show");
 }
+function renderLightboxFrame() {
+  $("#lightbox-img").src = lightboxImages[lightboxIndex] || "";
+  const multi = lightboxImages.length > 1;
+  $("#lightbox-prev").style.display = multi ? "flex" : "none";
+  $("#lightbox-next").style.display = multi ? "flex" : "none";
+  $("#lightbox-counter").style.display = multi ? "block" : "none";
+  $("#lightbox-counter").textContent = multi ? `${lightboxIndex + 1} / ${lightboxImages.length}` : "";
+}
+function lightboxPrev() {
+  if (lightboxImages.length < 2) return;
+  lightboxIndex = (lightboxIndex - 1 + lightboxImages.length) % lightboxImages.length;
+  renderLightboxFrame();
+}
+function lightboxNext() {
+  if (lightboxImages.length < 2) return;
+  lightboxIndex = (lightboxIndex + 1) % lightboxImages.length;
+  renderLightboxFrame();
+}
 function closeLightbox() { $("#modal-img-lightbox").classList.remove("show"); }
+document.addEventListener("keydown", e => {
+  if (!$("#modal-img-lightbox").classList.contains("show")) return;
+  if (e.key === "ArrowLeft") lightboxPrev();
+  else if (e.key === "ArrowRight") lightboxNext();
+  else if (e.key === "Escape") closeLightbox();
+});
 $all(".modal-bg").forEach(m => m.addEventListener("click", e => { if (e.target === m) m.classList.remove("show"); }));
 
 // ---------- nav ----------
@@ -318,7 +354,7 @@ function renderFabrics() {
   if (!rows.length) { grid.innerHTML = '<div class="empty">No fabrics match those filters.</div>'; renderCompareBar(); return; }
   grid.innerHTML = rows.map(f => `
     <div class="card ${compareFabricIds.includes(f.id) ? "cmp-selected" : ""}">
-      <div class="thumb" onclick="${f.images[0] ? `openImageLightbox('${esc(f.images[0])}')` : `openFabricDetail('${f.id}')`}">${f.images[0] ? `<img loading="lazy" src="${esc(f.images[0])}">` : '<div class="noimg">No image</div>'}
+      <div class="thumb" onclick="${f.images[0] ? `openImageLightbox('${esc(f.images[0])}', ${jsUrlArray(f.images)}, 0)` : `openFabricDetail('${f.id}')`}">${f.images[0] ? `<img loading="lazy" src="${esc(f.images[0])}">` : '<div class="noimg">No image</div>'}
         <span class="star-toggle" title="${f.is_preferred ? "Remove from preferred" : "Mark as preferred"}" onclick="event.stopPropagation();toggleFabricPreferred('${f.id}')">${f.is_preferred ? "⭐" : "☆"}</span>
       </div>
       <div class="body" onclick="openFabricDetail('${f.id}')">
@@ -485,7 +521,7 @@ function openFabricCompare() {
         <th>&nbsp;</th>
         ${items.map(f => `
         <th>
-          ${f.images[0] ? `<img class="cmp-photo" src="${esc(f.images[0])}" onclick="openImageLightbox('${esc(f.images[0])}')">` : '<div class="noimg" style="height:120px;display:flex;align-items:center;justify-content:center">No image</div>'}
+          ${f.images[0] ? `<img class="cmp-photo" src="${esc(f.images[0])}" onclick="openImageLightbox('${esc(f.images[0])}', ${jsUrlArray(f.images)}, 0)">` : '<div class="noimg" style="height:120px;display:flex;align-items:center;justify-content:center">No image</div>'}
           <div style="margin-top:6px;font-size:13px">${esc(f.code)}</div>
           <div class="small" style="font-weight:400">${esc(f.name)}</div>
         </th>`).join("")}
@@ -531,7 +567,7 @@ function openFabricDetail(id) {
       ${f.needs_review ? '<span class="badge review">To review</span>' : ""}
       ${(f.functions || []).map(x => `<span class="badge mid">${esc(x)}</span>`).join("")}
     </div>
-    <div class="gallery">${f.images.length ? f.images.map(u => `<img src="${esc(u)}" onclick="openImageLightbox('${esc(u)}')">`).join("") : '<div class="small">No photos uploaded yet.</div>'}</div>
+    <div class="gallery">${f.images.length ? f.images.map((u, i) => `<img src="${esc(u)}" onclick="openImageLightbox('${esc(u)}', ${jsUrlArray(f.images)}, ${i})">`).join("") : '<div class="small">No photos uploaded yet.</div>'}</div>
     <div class="kv">
       <b>Specification</b><span>${esc(f.specification || "—")}</span>
       <b>Composition</b><span>${esc(f.composition || "—")}</span>
@@ -1054,7 +1090,7 @@ function openPadDetail(id) {
       ${p.origin ? `<span class="badge mid">${esc(p.origin)}</span>` : ""}
       ${p.supplier_code ? `<span class="badge mid">Supplier: ${esc(p.supplier_code)}</span>` : ""}
     </div>
-    ${(p.images || []).length ? `<div class="gallery">${p.images.map(u => `<img src="${esc(u)}" onclick="openImageLightbox('${esc(u)}')">`).join("")}</div>` : ""}
+    ${(p.images || []).length ? `<div class="gallery">${p.images.map((u, i) => `<img src="${esc(u)}" onclick="openImageLightbox('${esc(u)}', ${jsUrlArray(p.images)}, ${i})">`).join("")}</div>` : ""}
     ${p.description ? `<p class="small">${esc(p.description)}</p>` : ""}
     <div class="table-wrap" style="margin-bottom:10px">
       <table>
@@ -1293,7 +1329,7 @@ function openEyewearDetail(id) {
       ${e.series ? `<span class="badge mid">${esc(e.series)}</span>` : ""}
       ${e.brand ? `<span class="badge mid">${esc(e.brand)}</span>` : ""}
     </div>
-    ${(e.images || []).length ? `<div class="gallery">${e.images.map(u => `<img src="${esc(u)}" onclick="openImageLightbox('${esc(u)}')">`).join("")}</div>` : ""}
+    ${(e.images || []).length ? `<div class="gallery">${e.images.map((u, i) => `<img src="${esc(u)}" onclick="openImageLightbox('${esc(u)}', ${jsUrlArray(e.images)}, ${i})">`).join("")}</div>` : ""}
     ${e.description ? `<p class="small">${esc(e.description)}</p>` : ""}
     <div style="margin-bottom:10px">
       <div class="small" style="margin-bottom:6px"><b>Variants (${(e.variants || []).length})</b> · <a href="#" onclick="closeAllModals();openOrderBuilder();return false">🧾 View Full Order</a></div>
